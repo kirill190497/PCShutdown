@@ -1,5 +1,10 @@
-﻿using System;
+﻿using AudioSwitcher.AudioApi;
+using AudioSwitcher.AudioApi.CoreAudio;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
+using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -9,25 +14,37 @@ using System.Net.Mime;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Newtonsoft.Json;
-using AudioSwitcher.AudioApi.CoreAudio;
+using Windows.Media.Control;
 using Windows.Networking.BackgroundTransfer;
-using AudioSwitcher.AudioApi;
-using System.Security.AccessControl;
+using Windows.Storage.Streams;
+using static PCShutdown.Classes.Server.Multimedia;
 
 namespace PCShutdown.Classes
 {
-    partial class Server
+    public partial class Server
     {
-        private class Volume
+        public class Multimedia
         {
-            public int Level { get; set; }
-            public bool Mute { get; set; }
+            public int Volume { get; set; }
+            public bool MuteState { get; set; }
+            
+            public string PlaybackState { get; set; }
+
+            public class Playback
+            {
+                public string Artist { get; set; }
+                public string Title { get; set; }
+                public string Cover { get; set; }
+                public string State { get; set; }
+            }
+
+            public Playback PlaybackInfo { get; set; }
         }
 
         private class Args
@@ -42,7 +59,7 @@ namespace PCShutdown.Classes
             public string TemplateName { get; set; }
             public string Volume_Level {  get; set; }
             public object Value { get; set; }
-            public int ErrorCode { get; set; } = 0;
+            public HttpStatusCode HttpCode { get; set; } = HttpStatusCode.OK;
 
         }
 
@@ -50,22 +67,51 @@ namespace PCShutdown.Classes
         private static bool Running = false;
 
         public static List<ShutdownTask> TaskList = new();
-        private static Thread WatchdogThread;
-        private static Thread WebThread;
+        private static readonly object TaskListLock = new();
+
+        private static CancellationTokenSource _cts;
+        private static Task _listenTask;
+        private static Task _watchdogTask;
+        private static HttpListener _listener;
+
+        private static Task _watchdogMqtt;
+
+
+        private static string _baseTemplateCache;
+        private static readonly ConcurrentDictionary<string, string> _templateCache = new();
+        private static readonly object _templateLock = new();
 
         public static void Start()
         {
             try
             {
+                Debug.WriteLine("Server.Start() - Setting Running = true");
                 Running = true;
-                WebThread = new(new ThreadStart(Listen));
-                WebThread.Start();
-                WatchdogThread = new(new ThreadStart(TaskWatchdog));
-                //WatchdogThread.Start();
-                
+                Debug.WriteLine("Server.Start() - Creating CancellationTokenSource");
+                _cts = new CancellationTokenSource();
+                Debug.WriteLine("Server.Start() - Creating HttpListener");
+                _listener = new HttpListener();
+                Debug.WriteLine($"Server.Start() - Adding prefix: http://+:{localPort}/");
+                _listener.Prefixes.Add("http://+:" + localPort + "/");
+
+                Debug.WriteLine("Server.Start() - Starting ListenAsync task");
+                _listenTask = ListenAsync(_cts.Token);
+                Debug.WriteLine("Server.Start() - Starting TaskWatchdogAsync task");
+                _watchdogTask = TaskWatchdogAsync(_cts.Token);
+
+                if (ShutdownApp.Cfg.MQTT.Enabled)
+                {
+                    Debug.WriteLine("Server.Start() -  Starting MqttWatchdogAsync task");
+
+                    _watchdogMqtt = MqttWatchdogAsync(_cts.Token);
+                }
+
+                Debug.WriteLine("Server.Start() - Completed successfully");
+
             }
             catch (Exception ex)
             {
+                Debug.WriteLine($"Server.Start() - Exception: {ex.Message}");
                 ShutdownApp.ShowToast(ShutdownApp.Translation.Lang.Strings.ExceptionOccurred + ": " + ex.ToString() + "\n  " + ex.Message);
             }
         }
@@ -73,94 +119,260 @@ namespace PCShutdown.Classes
         public static void Stop()
         {
             Running = false;
+            try
+            {
+                _cts?.Cancel();
+                if (_listener != null)
+                {
+                    if (_listener.IsListening)
+                    {
+                        _listener.Stop();
+                    }
+                    _listener.Close();
+                }
+            }
+            catch { }
 
         }
 
 
+        // Removed _tasksChanged as we now use async Task.Delay instead of WaitHandle
+
         public static void AddTask(ShutdownTask.TaskType type, DateTime date, string comment = "")
         {
-            if (TaskList.Count == 0)
+            lock (TaskListLock)
             {
-                if (WatchdogThread.ThreadState == System.Threading.ThreadState.Stopped) 
+                int id = 0;
+                if (TaskList.Count > 0)
                 {
-                    WatchdogThread = new Thread(new ThreadStart(TaskWatchdog));
+                    id = TaskList[^1].ID + 1;
                 }
-                WatchdogThread.Start();
+                TaskList.Add(new ShutdownTask(id, type, date, comment));
             }
-            int id = 0;
-            if (TaskList.Count > 0)
-            {
-                id = TaskList[^1].ID + 1;
-            }
-            TaskList.Add(new ShutdownTask(id, type, date, comment));
-
+            // No need to signal _tasksChanged as we use async polling now
         }
 
         public static void RemoveTaskByID(int id)
         {
-            TaskList.Remove(TaskList.Find(x => x.ID == id));
+            lock (TaskListLock)
+            {
+                TaskList.Remove(TaskList.Find(x => x.ID == id));
+            }
+            // No need to signal _tasksChanged as we use async polling now
         }
 
         public static void RemoveAllTasks()
         {
-            TaskList.Clear();
-
+            lock (TaskListLock)
+            {
+                TaskList.Clear();
+            }
+            // No need to signal _tasksChanged as we use async polling now
         }
 
         public static List<ShutdownTask> GetTasksList()
         {
-            return TaskList;
+            lock (TaskListLock)
+            {
+                return TaskList.ToList();
+            }
         }
 
-        private static async void TaskWatchdog()
+        public static void UpdateTaskTime(int id, DateTime newDate)
         {
-            while (Running && TaskList.Count > 0)
+            lock (TaskListLock)
             {
-                if (TaskList.Count > 0)
+                var t = TaskList.Find(x => x.ID == id);
+                if (t != null) t.Date = newDate;
+            }
+            // No need to signal _tasksChanged as we use async polling now
+        }
+
+        private static async Task MqttWatchdogAsync(CancellationToken cancellationToken)
+        {
+            Debug.WriteLine("MqttWatchdogAsync - Starting watchdog loop");
+            while (Running && !cancellationToken.IsCancellationRequested)
+            {
+                var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                var sesion = manager.GetCurrentSession();
+                string artist = null; string title = null; string cover = null; string playback = null;                //bool is_playing = false;
+                if (sesion != null)
                 {
-                    await Task.Run(() =>
-                    {
-                        var list = TaskList.ToArray();
-                        foreach (ShutdownTask task in list)
-                        {
-                            var span = task.Date - DateTime.Now;
-                            if (span.TotalSeconds < 10)
-                            {
-                                ExecCommand(task.Type, 30, task.Comment);
-                                RemoveTaskByID(task.ID);
-                            }
-                        }
-                        Thread.Sleep(1000);
-                    });
+
+                    var mediaProperties = await sesion.TryGetMediaPropertiesAsync();
+                    playback = sesion.GetPlaybackInfo().PlaybackStatus.ToString();
+                    artist = mediaProperties.Artist;
+                    title = mediaProperties.Title;
+                    
+                    cover = await ConvertThumbnailToBase64(mediaProperties.Thumbnail);
                 }
 
-
+                Multimedia media = new()
+                {
+                    Volume = Convert.ToInt32(AudioManager.GetMasterVolume()),
+                    MuteState = AudioManager.GetMasterVolumeMute(),
+                    PlaybackState = playback,
+                    PlaybackInfo = new Multimedia.Playback
+                    {
+                        Artist = artist,
+                        Title = title,
+                        State = playback,
+                        Cover = cover
+                        
+                    }
+                   
+                };
+                await ShutdownApp.MqttClient.PublishMediaInfo(media);
+                int waitMs = 1000; // default tick
+                Debug.WriteLine($"MqttWatchdogAsync - Waiting {waitMs}ms for next task or change");
+                try
+                {
+                    // Use async wait instead of blocking WaitHandle
+                    await Task.Delay(waitMs, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Debug.WriteLine("MqttWatchdogAsync - Cancellation requested");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"MqttWatchdogAsync - Error in wait: {ex.Message}");
+                }
 
             }
         }
 
-        private static async void Listen()
+        private static async Task TaskWatchdogAsync(CancellationToken cancellationToken)
         {
-            HttpListener listener = new();
-            listener.Prefixes.Add("http://+:" + localPort + "/");
+            Debug.WriteLine("TaskWatchdogAsync - Starting watchdog loop");
+            while (Running && !cancellationToken.IsCancellationRequested)
+            {
+                Debug.WriteLine("TaskWatchdogAsync - Checking for due tasks");
+                List<ShutdownTask> due = new List<ShutdownTask>();
+                DateTime? nextDue = null;
+                lock (TaskListLock)
+                {
+                    var now = DateTime.Now;
+                    foreach (var t in TaskList)
+                    {
+                        if (t.Date <= now) due.Add(t);
+                        else if (!nextDue.HasValue || t.Date < nextDue.Value) nextDue = t.Date;
+                    }
+                }
 
+                if (due.Count > 0)
+                {
+                    Debug.WriteLine($"TaskWatchdogAsync - Found {due.Count} due tasks");
+                    foreach (var t in due)
+                    {
+                        try
+                        {
+                            Debug.WriteLine($"TaskWatchdogAsync - Executing task {t.Type}");
+                            ExecCommand(t.Type, 30, t.Comment);
+                        }
+                        catch (Exception ex) 
+                        { 
+                            Debug.WriteLine($"TaskWatchdogAsync - Error executing task: {ex.Message}");
+                        }
+                        finally
+                        {
+                            RemoveTaskByID(t.ID);
+                        }
+                    }
+                    // loop again immediately after executing
+                    continue;
+                }
+
+                int waitMs = 1000; // default tick
+                if (nextDue.HasValue)
+                {
+                    var span = nextDue.Value - DateTime.Now;
+                    waitMs = Math.Max(0, (int)Math.Min(span.TotalMilliseconds, 60_000));
+                }
+
+                Debug.WriteLine($"TaskWatchdogAsync - Waiting {waitMs}ms for next task or change");
+                try
+                {
+                    // Use async wait instead of blocking WaitHandle
+                    await Task.Delay(waitMs, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Debug.WriteLine("TaskWatchdogAsync - Cancellation requested");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"TaskWatchdogAsync - Error in wait: {ex.Message}");
+                }
+                
+            }
+            Debug.WriteLine("TaskWatchdogAsync - Exiting watchdog loop");
+        }
+
+     
+        private static async Task<string> ConvertThumbnailToBase64(IRandomAccessStreamReference thumbnail)
+        {
+            if (thumbnail == null)
+            {
+                return Convert.ToBase64String(Array.Empty<byte>());
+            }
 
             try
             {
-                listener.Start();
+                using (IRandomAccessStreamWithContentType stream = await thumbnail.OpenReadAsync())
+                using (var ms = new MemoryStream())
+                {
+                    await stream.AsStreamForRead().CopyToAsync(ms).ConfigureAwait(false);
+                    return Convert.ToBase64String(ms.ToArray());
+                }
+            }
+            catch
+            {
+                return Convert.ToBase64String(Array.Empty<byte>());
+            }
+        }
+
+
+        private static async Task ListenAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                Debug.WriteLine("ListenAsync - Starting HttpListener");
+                _listener.Start();
+                Debug.WriteLine("ListenAsync - HttpListener started successfully");
             }
             catch (HttpListenerException e)
             {
-                ShutdownApp.ShowToast(ShutdownApp.Translation.Lang.Strings.LaunchError +" \n" + e.Message, ShutdownApp.Translation.Lang.Strings.ErrorOccurred);
+                Debug.WriteLine($"ListenAsync - HttpListenerException: {e.Message}");
+                ShutdownApp.ShowToast(ShutdownApp.Translation.Lang.Strings.LaunchError + " \n" + e.Message, ShutdownApp.Translation.Lang.Strings.ErrorOccurred);
                 Running = false;
                 Application.Exit();
+                return;
             }
 
-
-
-            while (Running)
+            Debug.WriteLine("ListenAsync - Entering main listening loop");
+            while (Running && !cancellationToken.IsCancellationRequested)
             {
-                HttpListenerContext context = await listener.GetContextAsync();
+                HttpListenerContext context = default;
+                try
+                {
+                    Debug.WriteLine("ListenAsync - Waiting for context...");
+                    context = await _listener.GetContextAsync();
+                    Debug.WriteLine("ListenAsync - Context received");
+                }
+                catch (ObjectDisposedException)
+                {
+                    Debug.WriteLine("ListenAsync - ObjectDisposedException, breaking");
+                    break;
+                }
+                catch (HttpListenerException)
+                {
+                    Debug.WriteLine("ListenAsync - HttpListenerException, continuing");
+                    if (!Running) break;
+                    continue;
+                }
                 HttpListenerRequest request = context.Request;
                 HttpListenerResponse response = context.Response;
                 string password;
@@ -188,24 +400,48 @@ namespace PCShutdown.Classes
                     //List<Tuple<string, object>> args = new();
                     Args args;
 
-                    if (action == null && (password == ShutdownApp.Cfg.Password || !ShutdownApp.Cfg.PasswordCheck))
+                    // Check authentication first
+                    bool isAuthenticated = password == ShutdownApp.Cfg.Password || !ShutdownApp.Cfg.PasswordCheck; //|| action == "handshake"
+
+                    if (action == null)
                     {
-                        Volume volume = new()
+                        // Always return main template for action == null, modal will handle auth
+                        var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                        var sesion = manager.GetCurrentSession();
+                        string artist = null; string title = null; string cover = null; string playback = null;
+                        if (sesion != null)
                         {
-                            Level = Convert.ToInt32(AudioManager.GetMasterVolume()),
-                            Mute = AudioManager.GetMasterVolumeMute()
+
+                            var mediaProperties = await sesion.TryGetMediaPropertiesAsync();
+                            playback = sesion.GetPlaybackInfo().PlaybackStatus.ToString();
+                            
+                            artist = mediaProperties.Artist;
+                            title = mediaProperties.Title;
+                            cover = await ConvertThumbnailToBase64(mediaProperties.Thumbnail);
+                        }
+                        
+                        Multimedia media = new()
+                        {
+                            Volume = Convert.ToInt32(AudioManager.GetMasterVolume()),
+                            MuteState = AudioManager.GetMasterVolumeMute(),
+                            PlaybackInfo = new Multimedia.Playback
+                            {
+                                Artist = artist,
+                                Title = title,
+                                State = playback,
+                                Cover = cover
+                            }
+                            
                         };
                         args = new()
                         {
                             Text = ShutdownApp.Translation.Lang.Strings.ActionNotSet,
-                            Password = password,
+                            Password = password ?? "", // Use provided password or empty to trigger modal
                             TemplateName = "main",
-
-                            Value = JsonConvert.SerializeObject(volume),
+                            Value = media
                         };
-
                     }
-                    else if (password == ShutdownApp.Cfg.Password || !ShutdownApp.Cfg.PasswordCheck || action == "handshake")
+                    else if (isAuthenticated)
                     {
                         if (!ShutdownApp.Cfg.CheckMAC || GetHardwareAddress().Contains(hardwareAddress))
                         {
@@ -214,6 +450,16 @@ namespace PCShutdown.Classes
                             //if (action.StartsWith("alexstar")) responseMode = "json";
                             switch (action)
                             {
+                                case "monitor":
+                                    args = new()
+                                    {
+                                        Success = true,
+                                        Alert_Type = "success",
+                                        TemplateName = "alert",
+                                        Value = ServerHelpers.GetMonitorState()
+                                    };
+                                    actionType = ShutdownTask.TaskType.None;
+                                    break;
                                 case "alexstar_input":
                                     /*string sr = "";
                                     foreach (var s in request.QueryString.AllKeys)
@@ -265,7 +511,7 @@ namespace PCShutdown.Classes
                                         args.Success = false;
                                         args.Alert_Type = "danger";
                                         args.Text = "Invalid argument.";
-                                        args.ErrorCode = -1;
+                                        args.HttpCode = HttpStatusCode.BadRequest;
                                     }
                                     actionType = ShutdownTask.TaskType.None;
                                     args.Value = AudioManager.GetMasterVolumeMute();
@@ -302,7 +548,7 @@ namespace PCShutdown.Classes
                                         args.Success = false;
                                         args.Alert_Type = "danger";
                                         args.Text = "Error change volume. Invalid argument. ";
-                                        args.ErrorCode = -1;
+                                        args.HttpCode = HttpStatusCode.BadRequest;
                                     }
 
                                     args.Value = Convert.ToInt32(AudioManager.GetMasterVolume());
@@ -544,12 +790,14 @@ namespace PCShutdown.Classes
                                     actionType = ShutdownTask.TaskType.VolumeDown;
                                     break;
                                 case "handshake":
+                                    // Check if password is correct for handshake
+                                    bool passwordCorrect = password == ShutdownApp.Cfg.Password || !ShutdownApp.Cfg.PasswordCheck;
                                     args = new()
                                     {
-                                        Text = ShutdownApp.Translation.Lang.Strings.CommandDone,
-                                        Success = true,
-                                        Value = true,
-                                        Alert_Type = "success",
+                                        Text = passwordCorrect ? ShutdownApp.Translation.Lang.Strings.CommandDone : ShutdownApp.Translation.Lang.Strings.WrongPassword,
+                                        Success = passwordCorrect,
+                                        Value = passwordCorrect,
+                                        Alert_Type = passwordCorrect ? "success" : "danger",
                                         TemplateName = "alert"
                                     };
                                     responseMode = "json";
@@ -595,15 +843,19 @@ namespace PCShutdown.Classes
                     }
                     else
                     {
+                        // Return JSON response for modal authentication
                         args = new()
                         {
                             Text = ShutdownApp.Translation.Lang.Strings.WrongPassword,
                             Success = false,
-                            Button = "<div class='input-group mb-3'><input type='password' class='form-control' placeholder='" + ShutdownApp.Translation.Lang.Strings.EnterPassword + "' aria-label='" + ShutdownApp.Translation.Lang.Strings.EnterPassword + "' id='password' aria-describedby='button-addon2'><button class='btn btn-outline-secondary' onclick='enter_password()' type='button' id='button-addon2'>" + ShutdownApp.Translation.Lang.Strings.SendButton + "</button></div>",
-                            Script = "<script type='text/javascript'>function enter_password(){input = document.getElementById('password');  window.location.replace('/?password='+input.value); }</script>",
                             Alert_Type = "danger",
-                            TemplateName = "alert"
+                            TemplateName = "alert",
+                            Value = request.RemoteEndPoint.Address.ToString(),
+                            HttpCode = HttpStatusCode.Unauthorized
                         };
+                        string attempt_message = $"Login attempt from IP: {request.RemoteEndPoint.Address}\nHost addr: {request.Headers["Host"]}\nWith password: {password}\nRequest string: {request.RawUrl}\nDate: {DateTime.Now}";
+                        TelegramBot.ShutdownTelegramBot.SendMessage(attempt_message);
+                        responseMode = "json";
                     }
 
 
@@ -611,38 +863,24 @@ namespace PCShutdown.Classes
                     answer = ParseTemplate(args, responseMode);
                     string responseString = answer;
                     byte[] buffer = Encoding.UTF8.GetBytes(responseString);
-                    response.Headers = new WebHeaderCollection
-                    {
-                        "Content-Type:text/html;charset=UTF-8"
-                    };
+                    response.ContentType = "text/html; charset=utf-8";
                     if (request.RawUrl.EndsWith(".ico") || request.RawUrl.EndsWith(".png"))
                     {
                         string workpath = ShutdownApp.Cfg.WorkPath;
-                        buffer = File.ReadAllBytes(Path.Combine(workpath, @"UI/images" + request.RawUrl));
-                        var header = "Content-Type:image/" + request.RawUrl.Split('.')[^1] + ";charset=UTF-8";
-                        response.Headers = new WebHeaderCollection
-                        {
-
-                            header
-                        };
+                        buffer = await File.ReadAllBytesAsync(Path.Combine(workpath, @"UI/images" + request.RawUrl)).ConfigureAwait(false);
+                        response.ContentType = "image/" + request.RawUrl.Split('.')[^1];
                     }
                     if (responseMode == "image_png")
                     {
-                        buffer = File.ReadAllBytes(Screenshot.Save());
-                        var header = "Content-Type:image/png;charset=UTF-8";
-                        response.Headers = new WebHeaderCollection
-                        {
-
-                            header
-                        };
+                        buffer = await File.ReadAllBytesAsync(Screenshot.Save()).ConfigureAwait(false);
+                        response.ContentType = "image/png";
                     }
 
                     
                     response.ContentLength64 = buffer.Length;
                     try 
                     {
-                        Stream output = response.OutputStream;
-                        output.Write(buffer, 0, buffer.Length);
+                        await response.OutputStream.WriteAsync(buffer, 0, buffer.Length, cancellationToken);
                         
                     } 
                     catch (Exception)
@@ -665,12 +903,17 @@ namespace PCShutdown.Classes
             }
         }
 
-        private static string ParseErrorTemplate(int code, string message, string trace, string source)
+        private static string ParseErrorTemplate(HttpStatusCode code, string message, string source, string trace="")
         {
+            string starcktrace = "";
             string html = "<!DOCTYPE html>\r\n<html>\r\n    <head>\r\n        <meta http-equiv = 'Content-Type' content = 'text/html; charset=utf-8'> \r\n        <link href='https://cdn.jsdelivr.net/npm/bootstrap@5.2.0-beta1/dist/css/bootstrap.min.css' rel='stylesheet' integrity='sha384-0evHe/X+R7YkIZDRvuzKMRqM+OrBnVFBL6DOitfPri4tjfHxaWutUpFmBp4vmVor' crossorigin='anonymous'>\r\n        <title> PCShutdown</title>\r\n    </head>\r\n    <body>\r\n    <div class=\"container\">\r\n        {{body}}\r\n    </div>\r\n\r\n    <script src='https://cdn.jsdelivr.net/npm/bootstrap@5.2.0-beta1/dist/js/bootstrap.bundle.min.js' integrity='sha384-pprn3073KE6tl6bjs2QrFaJGz5/SUsLqktiwsUTF55Jfv3qYSDhgCecCxMW52nD2' crossorigin='anonymous'></script>\r\n    </body>\r\n    </html> ";
+            if (trace != "")
+            {
+                starcktrace = "<p>\r\n  <a class=\"btn btn-primary\" data-bs-toggle=\"collapse\" href=\"#stacktrace\" role=\"button\" aria-expanded=\"false\" aria-controls=\"stacktrace\">\r\n    Show StackTrace &raquo;\r\n  </a>\r\n  \r\n</p>\r\n<div class=\"collapse\" id=\"stacktrace\">\r\n  <div class=\"card card-body\">\r\n  " + trace + " \r\n <div class=\"alert alert-primary d-flex align-items-center\" role=\"alert\">\r\n  <div>\r\n    <h4 class=\"alert-heading\">Source:</h4><p>  " + source + "\r\n  </p></div>\r\n</div> </div>\r\n</div>";
 
-            string starcktrace = "<p>\r\n  <a class=\"btn btn-primary\" data-bs-toggle=\"collapse\" href=\"#stacktrace\" role=\"button\" aria-expanded=\"false\" aria-controls=\"stacktrace\">\r\n    Show StackTrace &raquo;\r\n  </a>\r\n  \r\n</p>\r\n<div class=\"collapse\" id=\"stacktrace\">\r\n  <div class=\"card card-body\">\r\n  " + trace + " \r\n <div class=\"alert alert-primary d-flex align-items-center\" role=\"alert\">\r\n  <div>\r\n    <h4 class=\"alert-heading\">Source:</h4><p>  " + source + "\r\n  </p></div>\r\n</div> </div>\r\n</div>";
-            string parsed = string.Format("<h1 class=\"display-4\">Error {0}</h1><hr><div class=\"alert alert-danger\" role=\"alert\">\r\n {1}\r\n</div>{2}", code, message, starcktrace);
+            }
+            
+            string parsed = string.Format("<h1 class=\"display-4\">Error {0} {1}</h1><hr><div class=\"alert alert-danger\" role=\"alert\">\r\n {1}\r\n</div>{2}", (int)code, code, message, starcktrace);
 
 
 
@@ -692,8 +935,26 @@ namespace PCShutdown.Classes
             {
                 string workpath = ShutdownApp.Cfg.WorkPath;
 
-                string base_template = File.ReadAllText(Path.Combine(workpath, @"UI/base.template"));
-                string template = File.ReadAllText(Path.Combine(workpath, @"UI/" + args.TemplateName + ".template"));
+                if (_baseTemplateCache == null)
+                {
+                    _baseTemplateCache = File.ReadAllText(Path.Combine(workpath, @"UI/base.template"));
+                }
+                // Work on a local copy so we don't mutate the cached base template for other threads
+                var baseTemplate = _baseTemplateCache;
+
+                string template;
+                if (args.TemplateName != null)
+                {
+                    if (!_templateCache.TryGetValue(args.TemplateName, out template))
+                    {
+                        template = File.ReadAllText(Path.Combine(workpath, @"UI/" + args.TemplateName + ".template"));
+                        _templateCache[args.TemplateName] = template;
+                    }
+                }
+                else
+                {
+                    template = string.Empty;
+                }
                
 
                 var kvp = GetValues(args);
@@ -706,11 +967,12 @@ namespace PCShutdown.Classes
                 }
 
               
-                Type t = ShutdownApp.Translation.Lang.Strings.GetType();
+                System.Type t = ShutdownApp.Translation.Lang.Strings.GetType();
                 PropertyInfo[] props = t.GetProperties();
                 foreach (var prop in props)
                 {
-                    template = template.Replace("{{strings."+prop.Name+"}}", prop.GetValue(ShutdownApp.Translation.Lang.Strings).ToString());//  
+                    baseTemplate = baseTemplate.Replace("{{strings." + prop.Name + "}}", prop.GetValue(ShutdownApp.Translation.Lang.Strings).ToString());
+                    template = template.Replace("{{strings."+prop.Name+"}}", prop.GetValue(ShutdownApp.Translation.Lang.Strings).ToString());
                 }
 
 
@@ -720,7 +982,10 @@ namespace PCShutdown.Classes
                 Console.Write(mode);
                 var serialier_settings = new JsonSerializerSettings
                 {
-                    NullValueHandling = NullValueHandling.Ignore
+                    NullValueHandling = NullValueHandling.Ignore,
+                    ContractResolver = new DefaultContractResolver() { NamingStrategy = new SnakeCaseNamingStrategy() { OverrideSpecifiedNames = true, ProcessDictionaryKeys = true} },
+                    Formatting = Formatting.Indented
+
                 };
                 if (mode == "json")
                 {
@@ -729,17 +994,23 @@ namespace PCShutdown.Classes
                     args.TemplateName = null;
                 }
 
-                var rendered_template = base_template.Replace("{{body}}", template);
+                var rendered_template = baseTemplate.Replace("{{body}}", template);
+                if (args.HttpCode != HttpStatusCode.OK)
+                {
+                    return ParseErrorTemplate(HttpStatusCode.Unauthorized, args.Text, args.Value.ToString());
+
+                }
                 return mode switch
                 {
                     "text" => args.Text,
-                    "json" => JsonConvert.SerializeObject(args, serialier_settings).ToLower(),//"{\"" + args[1].Item1 + "\":\"" + args[1].Item2 + "\"}",
+                    "json" => JsonConvert.SerializeObject(args, serialier_settings),//"{\"" + args[1].Item1 + "\":\"" + args[1].Item2 + "\"}",
                     _ => rendered_template,
-                }; 
+                };
+                
             }
             catch (Exception exception)
             {
-                return ParseErrorTemplate(404, exception.Message, exception.StackTrace, exception.Source);
+                return ParseErrorTemplate(HttpStatusCode.NotFound, exception.Message, exception.StackTrace, exception.Source); 
             }
 
         }
@@ -802,7 +1073,7 @@ namespace PCShutdown.Classes
                     break;
                 case ShutdownTask.TaskType.ShutdownPC:
                     baloon_text = ShutdownApp.Translation.Lang.Strings.WillShutdowned + " " + ago;
-                    attrib_text = ShutdownApp.Translation.Lang.Strings.RebootPC;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.ShutdownPC;
                     args = " -s -t " + delay + " -c \"PCShutdown: " + ShutdownApp.Translation.Lang.Strings.WillShutdowned + " " + ago + " \"";
                     break;
                 case ShutdownTask.TaskType.Notification:
@@ -921,7 +1192,7 @@ namespace PCShutdown.Classes
 
             return GetNetworkInterfaces().Find(x => x.IPv4.ToString() == ip);
         }
-        public static List<string> GetLocalIPv4()
+        public static List<string> GetLocalIPv4Olda()
         {
             List<string> output = new();
             foreach (ServerNetworkInterface item in GetNetworkInterfaces())
@@ -936,11 +1207,64 @@ namespace PCShutdown.Classes
             }
         }
 
+        public static List<string> GetLocalIPv4()
+        {
+            List<string> output = new();
+
+            // Если вы используете стандартный класс, то перебор выглядит так:
+            foreach (NetworkInterface item in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                // 1. Проверяем, что интерфейс включен (работает)
+                if (item.OperationalStatus != OperationalStatus.Up)
+                    continue;
+
+                // 2. Исключаем Loopback (127.0.0.1) и туннели
+                if (item.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                    item.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
+                    continue;
+
+                string description = item.Description.ToLower();
+                string name = item.Name.ToLower();
+
+                // 3. Фильтруем по ключевым словам в названии/описании (VirtualBox, VMware, WSL, Hyper-V)
+                if (description.Contains("virtualbox") || name.Contains("virtualbox") ||
+                    description.Contains("vmware") || name.Contains("vmware") ||
+                    description.Contains("wsl") || name.Contains("wsl") ||
+                    description.Contains("tun") || name.Contains("tun") ||
+                    description.Contains("vpn") || name.Contains("vpn") ||
+                    description.Contains("radmin") || name.Contains("radmin") ||
+                    description.Contains("vethernet") || name.Contains("vethernet") || // Гипервизор Hyper-V / WSL2
+                    description.Contains("pseudo") || description.Contains("virtual"))
+                    continue;
+
+                //MessageBox.Show(description + " - " + name);
+                // 4. Получаем только IPv4 адреса для оставшихся физических адаптеров
+                var ipProps = item.GetIPProperties();
+                foreach (var ip in ipProps.UnicastAddresses)
+                {
+                    if (ip.Address.AddressFamily == AddressFamily.InterNetwork) // Только IPv4
+                    {
+                        output.Add(ip.Address.ToString());
+                    }
+                }
+            }
+
+            if (output.Count != 0)
+            {
+                return output;
+            }
+            else
+            {
+                output.Add(ShutdownApp.Translation.Lang.Strings.NoActiveInterface);
+                return output;
+            }
+        }
+
         [GeneratedRegex("\\{\\{(\\w+)\\}\\}")]
         private static partial Regex TemplaterRegex();
     }
 
-    class ServerNetworkInterface
+    public class ServerNetworkInterface
     {
         public string Name { get; set; }
         public IPAddress IPv4 { get; set; }

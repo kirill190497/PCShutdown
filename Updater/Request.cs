@@ -19,13 +19,15 @@ namespace Updater
             {
                 var h = new HttpClient();
                 
-                var r = new HttpRequestMessage(HttpMethod.Get, $"{Url}?{Data}");
+                var r = new HttpRequestMessage(HttpMethod.Get, string.IsNullOrWhiteSpace(Data) ? Url : $"{Url}?{Data}");
                 r.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
                 r.Headers.UserAgent.Add(new ProductInfoHeaderValue(new ProductHeaderValue("pcshutdown")));
                 //r.Headers.Authorization = new AuthenticationHeaderValue("Basic", "kirill190497:3947fd618c5343c83039ce28f0b15fe084558eb6");
                 r.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
                 
-                return await h.SendAsync(r).Result.Content.ReadAsStringAsync();
+                var resp = await h.SendAsync(r);
+                resp.EnsureSuccessStatusCode();
+                return await resp.Content.ReadAsStringAsync();
 
             }
             catch (HttpRequestException ex)
@@ -53,19 +55,19 @@ namespace Updater
 
 
         }
-        public static JObject GetJSON(string Url, string Data = "")
+        public static async Task<JObject> GetJSON(string Url, string Data = "")
         {
-            var get = GET(Url, Data);
-            return JObject.Parse(get.Result); // GET(Url, Data)
+            var get = await GET(Url, Data);
+            return JObject.Parse(get);
         }
 
-        public async static void SaveFile(string url, string path)
+        public async static Task SaveFile(string url, string path)
         {
             using (var client = new HttpClient())
             {
                 using (var s = await client.GetStreamAsync(url))
                 {
-                    using (var fs = new FileStream(path, FileMode.OpenOrCreate))
+                    using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
                     {
                         s.CopyTo(fs);
                     }

@@ -1,20 +1,22 @@
-﻿using System;
-using System.Threading;
-using System.Threading.Tasks;
-using Telegram.Bot;
-using Telegram.Bots.Extensions.Polling;
-using Telegram.Bot.Types;
-using Telegram.Bot.Exceptions;
-using Telegram.Bot.Polling;
-using Telegram.Bot.Types.ReplyMarkups;
+﻿using Newtonsoft.Json;
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Collections;
-using Telegram.Bots.Http;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Telegram.Bot;
+using Telegram.Bot.Exceptions;
+using Telegram.Bot.Polling;
+using Telegram.Bot.Requests;
+using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
-using Newtonsoft.Json;
+using Telegram.Bot.Types.ReplyMarkups;
+using Telegram.Bots;
+using Telegram.Bots.Extensions.Polling;
+using Telegram.Bots.Http;
 
 namespace PCShutdown.Classes.TelegramBot
 {
@@ -87,6 +89,12 @@ namespace PCShutdown.Classes.TelegramBot
             }
 
             return keyboard;
+        }
+
+        public static async void SendMessage(string message)
+        {
+            ChatId chat = new ChatId(ShutdownApp.Cfg.Telegram.Admin);
+            _ = await bot.SendTextMessageAsync(chat, message);
         }
 
         public static async Task OnCallbackQuery(ITelegramBotClient botClient, CallbackQuery callbackQuery)

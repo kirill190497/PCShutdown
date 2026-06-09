@@ -26,6 +26,25 @@ namespace PCShutdown.Classes
         public int Admin { get; set; }
     
     }
+    public class HOMEdConfig
+    {
+        public string Instance { get; set; }
+        public bool Discovery { get; set; }
+    }
+
+    public class MQTTConfig
+    {
+        public bool Enabled { get; set; }
+        public string Server { get; set; }
+        public int Port { get; set; }
+        public string Username { get; set; }
+        public string Password { get; set; }
+        public string BaseTopic { get; set; }
+        public bool UseTLS { get; set; }
+        public HOMEdConfig HOMEd { get; set; }
+        
+        
+    }
     public class Config
     {
         public int Delay {  get; set; }
@@ -40,6 +59,7 @@ namespace PCShutdown.Classes
         //public string TelegramBotToken { get; set; }
         //public int TelegramAdmin {  get; set; }
         public TelegramConfig Telegram {  get; set; }
+        public MQTTConfig MQTT { get; set; }
         public int ServerPort {  get; set; }
         public AlexStar AlexStar { get; set; }
         public List<List<string>> TelegramMenu { get; set; }
@@ -118,6 +138,32 @@ namespace PCShutdown.Classes
                         cfg.Save();
                         Program.Restart();
                     }
+                    if (err.Contains("object: MQTT"))
+                    {
+                        cfg.MQTT = new MQTTConfig
+                        {
+                            Enabled = false,
+                            Server = "localhost",
+                            Port = 1883,
+                            Username = "",
+                            Password = "",
+                            BaseTopic = "pcshutdown",
+                            UseTLS = false,
+                            HOMEd =
+                            {
+                                Discovery = false,
+                                Instance = ""
+                            }
+                        };
+                        cfg.Save();
+                        Program.Restart();
+                    }
+                    if (err.Contains("object: HOMEd"))
+                    {
+                        cfg.MQTT.HOMEd = new HOMEdConfig { Discovery = false, Instance = ""};
+                        cfg.Save();
+                        Program.Restart();
+                    }
                 }
                 if (message != "")
                 {
@@ -172,6 +218,16 @@ namespace PCShutdown.Classes
 
                 }
                 obj["AlexStar"] = JToken.FromObject(new AlexStar { TVInputs = d});
+                obj["MQTT"] = JToken.FromObject(new MQTTConfig
+                {
+                    Enabled = false,
+                    Server = "localhost",
+                    Port = 1883,
+                    Username = "",
+                    Password = "",
+                    BaseTopic = "pcshutdown",
+                    UseTLS = false
+                });
                 //obj["AlexStar"]["TVInputs"] = JToken.FromObject(d);
 
                 File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), "config.json"), obj.ToString());

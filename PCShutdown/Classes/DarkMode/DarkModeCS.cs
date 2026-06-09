@@ -241,14 +241,14 @@ namespace PCShutdown.Classes.DarkMode
         /// <param name="_Form">The Form to become Dark</param>
         /// <param name="_ColorizeIcons">[OPTIONAL] re-colorize all Icons in Toolbars and Menus.</param>
         /// <param name="_RoundedPanels">[OPTIONAL] make all Panels Borders Rounded</param>
-        public DarkModeCS(Form _Form, bool _ColorizeIcons = true, bool _RoundedPanels = false)
+        public DarkModeCS(Form _Form, bool _ColorizeIcons = true, bool _RoundedPanels = false, bool? forceDark = null)
         {
             //Sets the Properties:
             OwnerForm = _Form;
             ColorizeIcons = _ColorizeIcons;
             RoundedPanels = _RoundedPanels;
-            IsDarkMode = GetWindowsColorMode() <= 0 ? true : false;
-            OScolors = GetSystemColors(OwnerForm);
+            IsDarkMode = forceDark.HasValue ? forceDark.Value : (GetWindowsColorMode() <= 0 ? true : false);
+            OScolors = GetSystemColors(OwnerForm, IsDarkMode);
 
             if (IsDarkMode && OScolors != null)
             {
@@ -286,7 +286,12 @@ namespace PCShutdown.Classes.DarkMode
             {
                 control.GetType().GetProperty("ForeColor")?.SetValue(control, OScolors.TextActive);
             }
-            control.GetType().GetProperty("BorderStyle")?.SetValue(control, BStyle);
+            if (control.InvokeRequired)
+            control.BeginInvoke(new Action(() => { control.GetType().GetProperty("BorderStyle")?.SetValue(control, BStyle); }));
+            else
+            {
+                control.GetType().GetProperty("BorderStyle")?.SetValue(control, BStyle);
+            }
 
             control.HandleCreated += (sender, e) =>
             {
@@ -638,11 +643,11 @@ namespace PCShutdown.Classes.DarkMode
         /// <summary>Returns Windows's System Colors for UI components following Google Material Design concepts.</summary>
         /// <param name="Window">[OPTIONAL] Applies DarkMode (if set) to this Window Title and Background.</param>
         /// <returns>List of Colors:  Background, OnBackground, Surface, OnSurface, Primary, OnPrimary, Secondary, OnSecondary</returns>
-        public static OSThemeColors GetSystemColors(Form Window = null)
+        public static OSThemeColors GetSystemColors(Form Window = null, bool? forceDark = null)
         {
             OSThemeColors _ret = new OSThemeColors();
 
-            bool IsDarkMode = GetWindowsColorMode() <= 0; //<- O: DarkMode, 1: LightMode
+            bool IsDarkMode = forceDark.HasValue ? forceDark.Value : (GetWindowsColorMode() <= 0); //<- 0: DarkMode, 1: LightMode
             if (IsDarkMode)
             {
                 _ret.Background = Color.FromArgb(32, 32, 32);   //<- Negro Claro
@@ -672,6 +677,35 @@ namespace PCShutdown.Classes.DarkMode
 
                     Window.BackColor = _ret.Background;
                     Window.ForeColor = _ret.TextInactive;
+                }
+            }
+            else
+            {
+                // LIGHT MODE COLORS
+                _ret.Background = Color.FromArgb(240, 240, 240);   //<- Light Gray
+                _ret.BackgroundDark = Color.FromArgb(220, 220, 220);
+                _ret.BackgroundLight = ControlPaint.Light(_ret.Background);
+
+                _ret.Surface = Color.White;      //<- White
+                _ret.SurfaceLight = Color.FromArgb(250, 250, 250);
+                _ret.SurfaceDark = Color.FromArgb(245, 245, 245);
+
+                _ret.TextActive = Color.Black;
+                _ret.TextInactive = Color.FromArgb(100, 100, 100);  //<- Dark Gray
+                _ret.TextInAccent = GetReadableColor(_ret.Accent);
+
+                _ret.Control = Color.FromArgb(240, 240, 240);       //<- Light Gray
+                _ret.ControlDark = ControlPaint.Dark(_ret.Control);
+                _ret.ControlLight = Color.FromArgb(250, 250, 250);
+
+                _ret.Primary = Color.FromArgb(0, 120, 215);   //<- Blue
+                _ret.Secondary = Color.FromArgb(107, 107, 107);         //<- Gray
+
+                //Apply Window's Light Mode to the Form's Title bar
+                if (Window != null)
+                {
+                    Window.BackColor = _ret.Background;
+                    Window.ForeColor = _ret.TextActive;
                 }
             }
 

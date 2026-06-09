@@ -109,6 +109,7 @@ namespace PCShutdown.Classes
         public string VolumeMute { get; set; }
         public string VolumeUp { get; set; }
         public string VolumeDown { get; set; }
+        public string Volume { get; set; }
 
         public string MediaPause { get; set; }
         public string MediaNext { get; set; }
@@ -127,6 +128,37 @@ namespace PCShutdown.Classes
         public string KuzyaInputs { get; set; }
         public string KuzyaSettingsButton { get; set; }
         public string KuzyaChannels { get; set; }
+        public string Media { get; set; }
+        public string Muted { get; set; }
+        public string Unmuted { get; set; }
+        public string ToastPrev { get; set; }
+        public string ToastNext { get; set; }
+        public string ToastPlayPause { get; set; }
+        // Web UI extra strings
+        public string Previous { get; set; }
+        public string Next { get; set; }
+        public string PlayPause { get; set; }
+        public string NothingPlaying { get; set; }
+        public string CancelFailed { get; set; }
+        public string MediaPauseFailed { get; set; }
+        public string MediaNextFailed { get; set; }
+        public string MediaPrevFailed { get; set; }
+        public string MuteActionFailed { get; set; }
+        public string ChangeVolumeFailed { get; set; }
+        public string CommandSent { get; set; }
+        public string CommandFailed { get; set; }
+        public string AuthenticationSuccessful { get; set; }
+        public string AuthenticationFailed { get; set; }
+        public string PleaseEnterPassword { get; set; }
+        public string MQTT { get; set; }
+        public string MQTTEnabled { get; set; }
+        public string MQTTServer { get; set; }
+        public string MQTTPort { get; set; }
+        public string MQTTUsername { get; set; }
+        public string MQTTPassword { get; set; }
+        public string MQTTBaseTopic { get; set; }
+        public string MQTTUseTLS { get; set; }
+        
     }
     class Lang
     {

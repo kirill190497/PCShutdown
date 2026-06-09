@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PCShutdown.Classes.DarkMode;
 using System.Runtime.CompilerServices;
+using System.Diagnostics;
 
 
 namespace PCShutdown.Forms
@@ -38,6 +39,15 @@ namespace PCShutdown.Forms
             TelegramBotToken.Text = Cfg.Telegram.BotToken;
             TelegramAdmin.Text = Cfg.Telegram.Admin.ToString();
             ServerPort.Text = Cfg.ServerPort.ToString();
+            mqttEnabled.Checked = Cfg.MQTT.Enabled;
+            mqttServer.Text = Cfg.MQTT.Server;
+            mqttPort.Text = Cfg.MQTT.Port.ToString();
+            mqttUsername.Text = Cfg.MQTT.Username;
+            mqttPassword.Text = Cfg.MQTT.Password;
+            mqttBaseTopic.Text = Cfg.MQTT.BaseTopic;
+            mqttUseTLS.Checked = Cfg.MQTT.UseTLS;
+            homedEnabled.Checked = Cfg.MQTT.HOMEd.Discovery;
+            homedInstance.Text = Cfg.MQTT.HOMEd.Instance;
             LoadLanguages();
             Language.SelectedItem = LoadedLanguages.Find(x => x.Value.Equals(Cfg.Language));
             if (WorkDirPath.Text == "")
@@ -93,6 +103,14 @@ namespace PCShutdown.Forms
 
             kuzya_settings.Text = S.KuzyaSettingsButton;
             kuzya_info.Text = S.KuzyaSkillInfo;
+            mqttGroup.Text = S.MQTT;
+            mqttEnabled.Text = S.MQTTEnabled;
+            mqttServerLabel.Text = S.MQTTServer;
+            mqttPortLabel.Text = S.MQTTPort;
+            mqttUsernameLabel.Text = S.MQTTUsername;
+            mqttPasswordLabel.Text = S.MQTTPassword;
+            mqttBaseTopicLabel.Text = S.MQTTBaseTopic;
+            mqttUseTLS.Text = S.MQTTUseTLS;
 
         }
         private void ConfigForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -158,6 +176,15 @@ namespace PCShutdown.Forms
             Cfg.WorkPath = WorkDirPath.Text;
             Cfg.Telegram.Admin = Convert.ToInt32(TelegramAdmin.Text);
             Cfg.Telegram.BotToken = TelegramBotToken.Text;
+            Cfg.MQTT.Enabled = mqttEnabled.Checked;
+            Cfg.MQTT.Server = mqttServer.Text;
+            Cfg.MQTT.Port = Convert.ToInt32(mqttPort.Text);
+            Cfg.MQTT.Username = mqttUsername.Text;
+            Cfg.MQTT.Password = mqttPassword.Text;
+            Cfg.MQTT.BaseTopic = mqttBaseTopic.Text;
+            Cfg.MQTT.UseTLS = mqttUseTLS.Checked;
+            Cfg.MQTT.HOMEd.Discovery = homedEnabled.Checked;
+            Cfg.MQTT.HOMEd.Instance = homedInstance.Text;
 #if !DEBUG
             
             RegistryKey Run_cukey = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -204,7 +231,7 @@ namespace PCShutdown.Forms
                 S.LanguageLabel, lang.Text, // {5} {6}
                 S.WorkingPath, WorkDirPath.Text, // {7} {8}
                 S.DarkTheme, darkTheme.Checked ? S.Yes : S.No);
-            ShutdownApp.ShowToast(text, S.SettingsSaved);
+            ShutdownApp.ShowToast(S.SettingsSaved, text);
 
             if (need_restart)
             {
@@ -295,9 +322,43 @@ namespace PCShutdown.Forms
 
         }
 
+        private void mqttEnabled_CheckedChanged(object sender, EventArgs e)
+        {
+            bool enabled = mqttEnabled.Checked;
+            mqttServer.Enabled = enabled;
+            mqttPort.Enabled = enabled;
+            mqttUsername.Enabled = enabled;
+            mqttPassword.Enabled = enabled;
+            mqttBaseTopic.Enabled = enabled;
+            mqttUseTLS.Enabled = enabled;
+        }
+
+        private void mqttPort_KeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
+            {
+                e.Handled = true;
+            }
+        }
+
         private void kuzya_settings_Click(object sender, EventArgs e)
         {
             ShutdownApp.Forms.ShowForm(typeof(KuzyaSettingsForm));
+        }
+
+        private void mqttBaseTopic_TextChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void mqttPasswordLabel_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void button2_Click(object sender, EventArgs e)
+        {
+            Process.Start("explorer.exe", WorkDirPath.Text );
         }
     }
 }

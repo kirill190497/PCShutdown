@@ -1,13 +1,19 @@
-using PCShutdown.Classes;
-using System.Diagnostics;
-using System.Windows.Forms;
-using PCShutdown.Properties;
 using Newtonsoft.Json;
-using System;
-using System.Threading;
-using System.IO;
+using Newtonsoft.Json.Linq;
+using PCShutdown.Classes;
 using PCShutdown.Classes.DarkMode;
+using PCShutdown.Properties;
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Security.Principal;
+using System.Threading;
+using System.Windows.Forms;
+using WindowsFirewallHelper;
+using WinHttpServerApi;
+using static System.Net.WebRequestMethods;
 
 namespace PCShutdown
 {
@@ -21,63 +27,101 @@ namespace PCShutdown
         public static Config Cfg = Config.LoadConfig();
 
 
-        static bool CheckFirewallRules()
+        static void CheckFirewallRules()
         {
-
-            using (Process process = new())
+            var permissions = new UrlPermissions(WellKnownSidType.AuthenticatedUserSid);
+            bool http_success = false;
+            bool firewall_success = false;
+            try
             {
-                process.StartInfo.FileName = "netsh";
-                process.StartInfo.UseShellExecute = false;
-                process.StartInfo.RedirectStandardOutput = true;
-                process.StartInfo.Verb = "runas";
-                process.StartInfo.CreateNoWindow = true;
-                process.StartInfo.WindowStyle = ProcessWindowStyle.Hidden;
-                process.StartInfo.Arguments = "http show urlacl url=http://+:" + Server.localPort.ToString() + "/";
-                process.Start();
-
-                // Synchronously read the standard output of the spawned process.
-                StreamReader reader = process.StandardOutput;
-                string http_output = reader.ReadToEnd();
-
-                if (http_output.Contains("http://+:" + Server.localPort.ToString() + "/"))
+                
+                using (var api = new UrlAclManager())
                 {
-                    process.StartInfo.Arguments = "advfirewall firewall show rule name=\"PCShutdown\"";
-                    process.Start();
-
-                    reader = process.StandardOutput;
-                    string firewall_output = reader.ReadToEnd();
-
-                    if (firewall_output.Contains("PCShutdown"))
-                    {
-                        Cfg.UrlAcl = true;
-                        Cfg.Save();
+                    var lst = api.QueryUrls();
+                    var c = lst.Find((x) => x.Url == "http://+:" + Server.localPort.ToString() + "/");
+                    if (c != null) {
+                        //MessageBox.Show(c.Url);
+                        http_success = true;
                     }
                     else
                     {
-                        Cfg.UrlAcl = false;
-                        Cfg.Save();
+
+                        api.AddUrl("http://+:" + Server.localPort.ToString() + "/", permissions, false);
+                        http_success = true;
+
                     }
 
                 }
-                else
-                {
-                    Cfg.UrlAcl = false;
-                    Cfg.Save();
-                }
-                // Write the redirected output to this application's window.
-
-
-                process.WaitForExit();
-                return Cfg.UrlAcl;
             }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == (int)WinHttpServerApi.Win32ErrorCode.ERROR_ACCESS_DENIED)
+            {
+                
+                DialogResult restart = MessageBox.Show("First, you need to run the program with administrator privileges to add firewall exceptions.", "",MessageBoxButtons.YesNo);
+                if (restart == DialogResult.Yes)
+                {
+                    Restart(true);
+                }
+                else if (restart == DialogResult.No) Environment.Exit(0);
+                //Restart(true);
+            }
+            catch (Win32Exception ex)
+            {
+                MessageBox.Show(ex.Message);
+            }
+            var rules = FirewallManager.Instance.Rules.ToList().FindAll((x) => x.Name == "PCShutdown");
+            if (rules.Count > 0)
+            {
+                firewall_success = true;
+            }
+            else
+            {
+                try
+                {
+
+
+                    var profiles = FirewallProfiles.Domain | FirewallProfiles.Private | FirewallProfiles.Public;
+                    var rule = FirewallManager.Instance.CreateApplicationRule(profiles, "PCShutdown", FirewallAction.Allow, "System", FirewallProtocol.TCP);
+                    rule.LocalPorts = new ushort[] { (ushort)Server.localPort };
+                    rule.Direction = FirewallDirection.Inbound;
+                    FirewallManager.Instance.Rules.Add(rule);
+
+                    firewall_success = true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    DialogResult restart = MessageBox.Show("First, you need to run the program with administrator privileges to add firewall exceptions.", "", MessageBoxButtons.YesNo);
+                    if (restart == DialogResult.Yes)
+                    {
+                        Restart(true);
+                    }
+                    else if (restart == DialogResult.No) Environment.Exit(0);
+                }
+            }
+            
+            Cfg.UrlAcl = (http_success && firewall_success);
+            Cfg.Save();
         }
+
 
         static void CheckUpdates()
         {
             var url = @"https://api.github.com/repos/kirill190497/PCShutdown/releases/latest";
-            var remote = Request.GetJSON(url);
-            var remoteVersion = new Version(remote["tag_name"].ToString());
+            var remote = JObject.Parse("{}");
+            var remoteVersion = new Version();
+            try
+            {
+                remote = Request.GetJSON(url);
+                if (remote["tag_name"] != null)
+                {
+                    remoteVersion = new Version(remote["tag_name"].ToString());
 
+                }
+            }
+           
+            catch 
+            {
+                remoteVersion = new Version(Application.ProductVersion.Split("+")[0]);
+            }
 
             var localVersion = new Version(Application.ProductVersion.Split("+")[0]);
            
@@ -103,27 +147,27 @@ namespace PCShutdown
                  
                 if (res == DialogResult.Yes)
                 {
-                    var file_url = remote["assets"][0]["browser_download_url"].ToString();
-                    var file_dest = Path.Combine(Cfg.WorkPath, file_url.Split("/")[^1]);
-                    Request.SaveFile(file_url, file_dest);
-                    while (true)
-                    {
-                        if (File.Exists(file_dest)) 
-                        {
-                            
-                            break;
-                        }
-                    }
                     
-                    Process.Start(Path.Combine(Cfg.WorkPath, "Updater.exe"), Cfg.WorkPath);
+                    Process.Start(Path.Combine(Cfg.WorkPath, "Updater.exe"), Cfg.WorkPath + " --force");
                 }
             }
 
         }
 
-        public static void Restart()
+        public static void Restart(bool asAdmin = false)
         {
-            Process.Start(Application.ExecutablePath);
+            ProcessStartInfo startInfo = default;
+            startInfo = new(Application.ExecutablePath)
+            {
+                UseShellExecute = true,
+                FileName = Application.ExecutablePath,
+            };
+            if (asAdmin)
+            {
+                startInfo.Verb = "runas";
+            }
+            //MessageBox.Show(startInfo.Verb);
+            Process.Start(startInfo);
             Environment.Exit(0);
         }
 
@@ -144,65 +188,8 @@ namespace PCShutdown
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
             Application.EnableVisualStyles();
             //Application.SetCompatibleTextRenderingDefault(true);
-
-            if (!CheckFirewallRules())
-            {
-                MessageBox.Show(ShutdownApp.Translation.Lang.Strings.AddingFirewallRules);
-                string userName = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
-                string add_http = "http add urlacl url=\"http://+:{0}/\" user={1}";
-                string add_firewall = "advfirewall firewall add rule name=PCShutdown dir={0} protocol=tcp localport={1} action=allow";
-
-
-                ProcessStartInfo startInfo = default;
-                startInfo = new("netsh")
-                {
-                    UseShellExecute = false,
-                    Verb = "runas",
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    FileName = "netsh",
-                    Arguments = string.Format(add_http, Server.localPort, "Все"),
-                    CreateNoWindow = true
-                };
-                Process.Start(startInfo);
-
-                startInfo = new("netsh")
-                {
-                    UseShellExecute = false,
-                    
-                    Verb = "runas",
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    FileName = "netsh",
-                    Arguments = string.Format(add_firewall, "in", Server.localPort),
-                    CreateNoWindow = true
-                };
-                Process.Start(startInfo);
-
-                startInfo = new("netsh")
-                {
-                    UseShellExecute = false,
-                    Verb = "runas",
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    FileName = "netsh",
-                    Arguments = string.Format(add_firewall, "out", Server.localPort),
-                    CreateNoWindow = true
-                };
-                Process.Start(startInfo);
-
-                if (CheckFirewallRules())
-                {
-
-                    Cfg.UrlAcl = true;
-
-                    Cfg.Save();
-                    MessageBox.Show(ShutdownApp.Translation.Lang.Strings.FirewallRulesAdded);
-                }
-                else
-                {
-                    MessageBox.Show(ShutdownApp.Translation.Lang.Strings.ErrorAddingFirewallRules);
-                }
-
-            }
-
+            CheckFirewallRules();
+            
             if (Cfg.UrlAcl)
             {
 

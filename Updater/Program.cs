@@ -147,16 +147,43 @@ namespace Updater
                 Console.WriteLine(e.ToString());
             }
 
+            // Generate self-replace script to update Updater.exe as well
+            string scriptPath = Path.Combine(dir, "update-self.cmd");
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("@echo off");
+            sb.AppendLine("setlocal");
+            sb.AppendLine("cd /d \"%~dp0\"");
+            sb.AppendLine("taskkill /f /im PCShutdown.exe >nul 2>&1");
+            // Give the updater a moment to exit before overwriting itself
+            sb.AppendLine("ping 127.0.0.1 -n 2 >nul");
+            // Copy new files over including replacing updater
+            sb.AppendLine("robocopy \".\\new\" \".\\\" /E /COPY:DAT /R:5 /W:1 >nul");
+            // Cleanup
+            sb.AppendLine("del /q \"PCShutdown.zip\" >nul 2>&1");
+            sb.AppendLine("rmdir /s /q \"new\" >nul 2>&1");
+            // Relaunch app
+            sb.AppendLine("start \"\" \"PCShutdown.exe\"");
+            sb.AppendLine("endlocal");
+            sb.AppendLine("del \"%~f0\"");
+            File.WriteAllText(scriptPath, sb.ToString());
 
-
-           
-            File.Delete(Path.Combine(dir, zip_file));
-            //Directory.Delete(Path.Combine(dir, "old"), true);
-            _ = Process.Start(Path.Combine(dir, "PCShutdown.exe"));
-            Console.WriteLine("Update finished! Run new version file");
+            // Launch the script and exit current updater process
+            try
+            {
+                var psi = new ProcessStartInfo("cmd.exe", "/c update-self.cmd");
+                psi.WorkingDirectory = dir;
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                Process.Start(psi);
+                Console.WriteLine("Self-update script started. Exiting updater...");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Failed to start self-update script: " + ex.Message);
+            }
+            return;
         }
         
     }
-
 
 }

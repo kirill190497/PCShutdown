@@ -61,15 +61,34 @@ namespace PCShutdown.Forms
             kuzya_info = new System.Windows.Forms.Label();
             kuzya_settings = new System.Windows.Forms.Button();
             panel1 = new System.Windows.Forms.Panel();
+            mqttBaseTopic = new System.Windows.Forms.TextBox();
+            mqttBaseTopicLabel = new System.Windows.Forms.Label();
+            mqttEnabled = new System.Windows.Forms.CheckBox();
+            mqttGroup = new System.Windows.Forms.GroupBox();
+            homedInstance = new System.Windows.Forms.TextBox();
+            label4 = new System.Windows.Forms.Label();
+            homedEnabled = new System.Windows.Forms.CheckBox();
+            mqttPasswordLabel = new System.Windows.Forms.Label();
+            mqttPassword = new System.Windows.Forms.TextBox();
+            mqttUsername = new System.Windows.Forms.TextBox();
+            mqttUsernameLabel = new System.Windows.Forms.Label();
+            mqttUseTLS = new System.Windows.Forms.CheckBox();
+            mqttServerLabel = new System.Windows.Forms.Label();
+            mqttServer = new System.Windows.Forms.TextBox();
+            mqttPortLabel = new System.Windows.Forms.Label();
+            mqttPort = new System.Windows.Forms.TextBox();
+            openWordDir = new System.Windows.Forms.Button();
+            label3 = new System.Windows.Forms.Label();
             advancedGroup.SuspendLayout();
             tgGroup.SuspendLayout();
             YandexAliceGroup.SuspendLayout();
             panel2.SuspendLayout();
+            mqttGroup.SuspendLayout();
             SuspendLayout();
             // 
             // button1
             // 
-            button1.Location = new System.Drawing.Point(149, 612);
+            button1.Location = new System.Drawing.Point(747, 514);
             button1.Name = "button1";
             button1.Size = new System.Drawing.Size(80, 25);
             button1.TabIndex = 0;
@@ -148,16 +167,16 @@ namespace PCShutdown.Forms
             // 
             // WorkDirPath
             // 
-            WorkDirPath.Location = new System.Drawing.Point(11, 574);
+            WorkDirPath.Location = new System.Drawing.Point(349, 513);
             WorkDirPath.Name = "WorkDirPath";
             WorkDirPath.ReadOnly = true;
-            WorkDirPath.Size = new System.Drawing.Size(324, 23);
+            WorkDirPath.Size = new System.Drawing.Size(311, 23);
             WorkDirPath.TabIndex = 9;
             WorkDirPath.MouseDoubleClick += WorkDirPath_MouseDoubleClick;
             // 
             // browse
             // 
-            browse.Location = new System.Drawing.Point(341, 574);
+            browse.Location = new System.Drawing.Point(666, 514);
             browse.Name = "browse";
             browse.Size = new System.Drawing.Size(75, 23);
             browse.TabIndex = 10;
@@ -232,7 +251,7 @@ namespace PCShutdown.Forms
             advancedGroup.Enabled = false;
             advancedGroup.Location = new System.Drawing.Point(12, 202);
             advancedGroup.Name = "advancedGroup";
-            advancedGroup.Size = new System.Drawing.Size(404, 206);
+            advancedGroup.Size = new System.Drawing.Size(404, 288);
             advancedGroup.TabIndex = 17;
             advancedGroup.TabStop = false;
             advancedGroup.Text = "groupBox1";
@@ -326,9 +345,9 @@ namespace PCShutdown.Forms
             // 
             YandexAliceGroup.Controls.Add(panel2);
             YandexAliceGroup.Controls.Add(kuzya_settings);
-            YandexAliceGroup.Location = new System.Drawing.Point(11, 414);
+            YandexAliceGroup.Location = new System.Drawing.Point(429, 15);
             YandexAliceGroup.Name = "YandexAliceGroup";
-            YandexAliceGroup.Size = new System.Drawing.Size(405, 154);
+            YandexAliceGroup.Size = new System.Drawing.Size(398, 181);
             YandexAliceGroup.TabIndex = 19;
             YandexAliceGroup.TabStop = false;
             YandexAliceGroup.Text = "groupBox1";
@@ -338,7 +357,7 @@ namespace PCShutdown.Forms
             panel2.Controls.Add(kuzya_info);
             panel2.Location = new System.Drawing.Point(7, 22);
             panel2.Name = "panel2";
-            panel2.Size = new System.Drawing.Size(200, 126);
+            panel2.Size = new System.Drawing.Size(200, 153);
             panel2.TabIndex = 3;
             // 
             // kuzya_info
@@ -353,7 +372,7 @@ namespace PCShutdown.Forms
             // 
             // kuzya_settings
             // 
-            kuzya_settings.Location = new System.Drawing.Point(212, 125);
+            kuzya_settings.Location = new System.Drawing.Point(212, 149);
             kuzya_settings.Name = "kuzya_settings";
             kuzya_settings.Size = new System.Drawing.Size(187, 23);
             kuzya_settings.TabIndex = 2;
@@ -368,12 +387,176 @@ namespace PCShutdown.Forms
             panel1.Size = new System.Drawing.Size(200, 94);
             panel1.TabIndex = 20;
             // 
+            // mqttBaseTopic
+            // 
+            mqttBaseTopic.Location = new System.Drawing.Point(204, 51);
+            mqttBaseTopic.Name = "mqttBaseTopic";
+            mqttBaseTopic.Size = new System.Drawing.Size(185, 23);
+            mqttBaseTopic.TabIndex = 0;
+            mqttBaseTopic.TextChanged += mqttBaseTopic_TextChanged;
+            // 
+            // mqttBaseTopicLabel
+            // 
+            mqttBaseTopicLabel.Location = new System.Drawing.Point(15, 54);
+            mqttBaseTopicLabel.Name = "mqttBaseTopicLabel";
+            mqttBaseTopicLabel.Size = new System.Drawing.Size(116, 24);
+            mqttBaseTopicLabel.TabIndex = 0;
+            mqttBaseTopicLabel.Text = "topic";
+            // 
+            // mqttEnabled
+            // 
+            mqttEnabled.Location = new System.Drawing.Point(15, 22);
+            mqttEnabled.Name = "mqttEnabled";
+            mqttEnabled.Size = new System.Drawing.Size(166, 24);
+            mqttEnabled.TabIndex = 0;
+            mqttEnabled.Text = "enable";
+            // 
+            // mqttGroup
+            // 
+            mqttGroup.AutoSize = true;
+            mqttGroup.Controls.Add(homedInstance);
+            mqttGroup.Controls.Add(label4);
+            mqttGroup.Controls.Add(homedEnabled);
+            mqttGroup.Controls.Add(mqttEnabled);
+            mqttGroup.Controls.Add(mqttBaseTopicLabel);
+            mqttGroup.Controls.Add(mqttBaseTopic);
+            mqttGroup.Controls.Add(mqttPasswordLabel);
+            mqttGroup.Controls.Add(mqttPassword);
+            mqttGroup.Controls.Add(mqttUsername);
+            mqttGroup.Controls.Add(mqttUsernameLabel);
+            mqttGroup.Controls.Add(mqttUseTLS);
+            mqttGroup.Controls.Add(mqttServerLabel);
+            mqttGroup.Controls.Add(mqttServer);
+            mqttGroup.Controls.Add(mqttPortLabel);
+            mqttGroup.Controls.Add(mqttPort);
+            mqttGroup.Location = new System.Drawing.Point(429, 202);
+            mqttGroup.Name = "mqttGroup";
+            mqttGroup.Size = new System.Drawing.Size(398, 288);
+            mqttGroup.TabIndex = 0;
+            mqttGroup.TabStop = false;
+            // 
+            // homedInstance
+            // 
+            homedInstance.Location = new System.Drawing.Point(204, 212);
+            homedInstance.Name = "homedInstance";
+            homedInstance.Size = new System.Drawing.Size(185, 23);
+            homedInstance.TabIndex = 3;
+            // 
+            // label4
+            // 
+            label4.AutoSize = true;
+            label4.Location = new System.Drawing.Point(16, 215);
+            label4.Name = "label4";
+            label4.Size = new System.Drawing.Size(92, 15);
+            label4.TabIndex = 2;
+            label4.Text = "homed instance";
+            // 
+            // homedEnabled
+            // 
+            homedEnabled.AutoSize = true;
+            homedEnabled.Location = new System.Drawing.Point(16, 193);
+            homedEnabled.Name = "homedEnabled";
+            homedEnabled.Size = new System.Drawing.Size(117, 19);
+            homedEnabled.TabIndex = 1;
+            homedEnabled.Text = "homed discovery";
+            homedEnabled.UseVisualStyleBackColor = true;
+            // 
+            // mqttPasswordLabel
+            // 
+            mqttPasswordLabel.Location = new System.Drawing.Point(16, 167);
+            mqttPasswordLabel.Name = "mqttPasswordLabel";
+            mqttPasswordLabel.Size = new System.Drawing.Size(182, 23);
+            mqttPasswordLabel.TabIndex = 0;
+            mqttPasswordLabel.Text = "password";
+            mqttPasswordLabel.Click += mqttPasswordLabel_Click;
+            // 
+            // mqttPassword
+            // 
+            mqttPassword.Location = new System.Drawing.Point(203, 167);
+            mqttPassword.Name = "mqttPassword";
+            mqttPassword.Size = new System.Drawing.Size(185, 23);
+            mqttPassword.TabIndex = 0;
+            // 
+            // mqttUsername
+            // 
+            mqttUsername.Location = new System.Drawing.Point(204, 138);
+            mqttUsername.Name = "mqttUsername";
+            mqttUsername.Size = new System.Drawing.Size(185, 23);
+            mqttUsername.TabIndex = 0;
+            // 
+            // mqttUsernameLabel
+            // 
+            mqttUsernameLabel.Location = new System.Drawing.Point(16, 138);
+            mqttUsernameLabel.Name = "mqttUsernameLabel";
+            mqttUsernameLabel.Size = new System.Drawing.Size(182, 23);
+            mqttUsernameLabel.TabIndex = 0;
+            mqttUsernameLabel.Text = "user";
+            // 
+            // mqttUseTLS
+            // 
+            mqttUseTLS.Location = new System.Drawing.Point(204, 22);
+            mqttUseTLS.Name = "mqttUseTLS";
+            mqttUseTLS.Size = new System.Drawing.Size(185, 24);
+            mqttUseTLS.TabIndex = 0;
+            mqttUseTLS.Text = "tls";
+            // 
+            // mqttServerLabel
+            // 
+            mqttServerLabel.Location = new System.Drawing.Point(15, 80);
+            mqttServerLabel.Name = "mqttServerLabel";
+            mqttServerLabel.Size = new System.Drawing.Size(182, 24);
+            mqttServerLabel.TabIndex = 0;
+            mqttServerLabel.Text = "server";
+            // 
+            // mqttServer
+            // 
+            mqttServer.Location = new System.Drawing.Point(204, 80);
+            mqttServer.Name = "mqttServer";
+            mqttServer.Size = new System.Drawing.Size(185, 23);
+            mqttServer.TabIndex = 0;
+            // 
+            // mqttPortLabel
+            // 
+            mqttPortLabel.Location = new System.Drawing.Point(15, 109);
+            mqttPortLabel.Name = "mqttPortLabel";
+            mqttPortLabel.Size = new System.Drawing.Size(182, 23);
+            mqttPortLabel.TabIndex = 0;
+            mqttPortLabel.Text = "port";
+            // 
+            // mqttPort
+            // 
+            mqttPort.Location = new System.Drawing.Point(204, 109);
+            mqttPort.Name = "mqttPort";
+            mqttPort.Size = new System.Drawing.Size(185, 23);
+            mqttPort.TabIndex = 0;
+            // 
+            // openWordDir
+            // 
+            openWordDir.Location = new System.Drawing.Point(180, 512);
+            openWordDir.Name = "openWordDir";
+            openWordDir.Size = new System.Drawing.Size(163, 23);
+            openWordDir.TabIndex = 21;
+            openWordDir.Text = "button2";
+            openWordDir.UseVisualStyleBackColor = true;
+            openWordDir.Click += button2_Click;
+            // 
+            // label3
+            // 
+            label3.AutoSize = true;
+            label3.Location = new System.Drawing.Point(18, 519);
+            label3.Name = "label3";
+            label3.Size = new System.Drawing.Size(38, 15);
+            label3.TabIndex = 22;
+            label3.Text = "label3";
+            // 
             // ConfigForm
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            ClientSize = new System.Drawing.Size(428, 649);
+            ClientSize = new System.Drawing.Size(839, 551);
+            Controls.Add(label3);
+            Controls.Add(openWordDir);
             Controls.Add(YandexAliceGroup);
             Controls.Add(darkTheme);
             Controls.Add(advancedGroup);
@@ -381,8 +564,8 @@ namespace PCShutdown.Forms
             Controls.Add(Language);
             Controls.Add(checkMac);
             Controls.Add(browse);
-            Controls.Add(WorkDirPath);
             Controls.Add(showPassword);
+            Controls.Add(WorkDirPath);
             Controls.Add(passwordCheck);
             Controls.Add(password);
             Controls.Add(PasswordLabel);
@@ -391,6 +574,7 @@ namespace PCShutdown.Forms
             Controls.Add(DelayLabel);
             Controls.Add(button1);
             Controls.Add(panel1);
+            Controls.Add(mqttGroup);
             FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedToolWindow;
             MaximizeBox = false;
             Name = "ConfigForm";
@@ -405,6 +589,8 @@ namespace PCShutdown.Forms
             YandexAliceGroup.ResumeLayout(false);
             panel2.ResumeLayout(false);
             panel2.PerformLayout();
+            mqttGroup.ResumeLayout(false);
+            mqttGroup.PerformLayout();
             ResumeLayout(false);
             PerformLayout();
         }
@@ -445,5 +631,23 @@ namespace PCShutdown.Forms
         private System.Windows.Forms.Panel panel1;
         private System.Windows.Forms.Panel panel2;
         private System.Windows.Forms.Button kuzya_channels;
+        private System.Windows.Forms.GroupBox mqttGroup;
+        private System.Windows.Forms.CheckBox mqttEnabled;
+        private System.Windows.Forms.TextBox mqttServer;
+        private System.Windows.Forms.Label mqttServerLabel;
+        private System.Windows.Forms.TextBox mqttPort;
+        private System.Windows.Forms.Label mqttPortLabel;
+        private System.Windows.Forms.TextBox mqttUsername;
+        private System.Windows.Forms.Label mqttUsernameLabel;
+        private System.Windows.Forms.TextBox mqttPassword;
+        private System.Windows.Forms.Label mqttPasswordLabel;
+        private System.Windows.Forms.TextBox mqttBaseTopic;
+        private System.Windows.Forms.Label mqttBaseTopicLabel;
+        private System.Windows.Forms.CheckBox mqttUseTLS;
+        private System.Windows.Forms.CheckBox homedEnabled;
+        private System.Windows.Forms.Button openWordDir;
+        private System.Windows.Forms.Label label3;
+        private System.Windows.Forms.TextBox homedInstance;
+        private System.Windows.Forms.Label label4;
     }
 }

@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using PCShutdown.Classes.TelegramBot;
+using PCShutdown.Classes.MQTT;
 using System.Collections.Generic;
 using PCShutdown.Classes.DarkMode;
 
@@ -22,6 +23,7 @@ namespace PCShutdown.Classes
         public static Translation Translation = new(Cfg.Language);
         public static FormsManager Forms = new();
         public static Form GlobalForm;
+        public static MqttClient MqttClient = new();
         
         int delay = Cfg.Delay;
         public void Start()
@@ -29,98 +31,235 @@ namespace PCShutdown.Classes
 
            
 
+            Debug.WriteLine("Creating GlobalForm...");
             GlobalForm = new()
             {
                 WindowState = FormWindowState.Minimized
             };
-            if (Cfg.DarkMode)
-            {
-                var d = new DarkModeCS(GlobalForm);
-                d.ThemeControl(menu);
-            }
+            Debug.WriteLine("Applying DarkMode to GlobalForm...");
+            var d = new DarkModeCS(GlobalForm, true, false, Cfg.DarkMode);
+            Debug.WriteLine("Applying DarkMode for menu");
+            d.ThemeControl(menu); 
             
+            Debug.WriteLine("Showing and hiding GlobalForm...");
             GlobalForm.Show();
             GlobalForm.Hide();
+            Debug.WriteLine("Clearing toast history...");
             ToastNotificationManagerCompat.History.Clear();
             if (Cfg.Telegram.BotToken != "" & Cfg.Telegram.Admin != 0) 
             {
+                Debug.WriteLine("Starting Telegram bot...");
                  ShutdownTelegramBot.Run();
             }
-
-            menu.Items.Add("Donate", Resource.donation, OnDonate);
-
-            ToolStripItem interfaces = menu.Items.Add(Translation.Lang.Strings.NetworkInterfaces, Resource.ipaddress2);
-
-            foreach (var item in Server.GetNetworkInterfaces())
+            
+            if (Cfg.MQTT.Enabled)
             {
-                ToolStripItem netif = (interfaces as ToolStripMenuItem).DropDownItems.Add(item.Name + "\n" + item.Description, Resource.networkcard);
-                (netif as ToolStripMenuItem).DropDownItems.Add(item.IPv4.ToString(), Resource.ipaddress, OpenIP_Link);
-                (netif as ToolStripMenuItem).DropDownItems.Add(item.HardwareAddress.ToString(), Resource.processor, CopyHWID);
-                (netif as ToolStripMenuItem).DropDownItems.Add(item.Description, Resource.comment);
+                Debug.WriteLine("Starting MQTT client...");
+                MqttClient.MessageReceived += OnMqttMessageReceived;
+                _ = Task.Run(async () => await MqttClient.StartAsync());
+            }
+
+            Debug.WriteLine("Adding Donate menu item...");
+            try { menu.Items.Add("Donate", Resource.donation, OnDonate); } catch { menu.Items.Add("Donate", null, OnDonate); }
+
+            Debug.WriteLine("Adding Network Interfaces menu...");
+            ToolStripItem interfaces;
+            try { interfaces = menu.Items.Add(Translation.Lang.Strings.NetworkInterfaces, Resource.ipaddress2); } catch { interfaces = menu.Items.Add(Translation.Lang.Strings.NetworkInterfaces); }
+
+            Debug.WriteLine("Getting network interfaces...");
+            var networkInterfaces = Server.GetNetworkInterfaces();
+            Debug.WriteLine($"Found {networkInterfaces.Count} network interfaces");
+            foreach (var item in networkInterfaces)
+            {
+                try 
+                { 
+                    ToolStripItem netif = (interfaces as ToolStripMenuItem).DropDownItems.Add(item.Name + "\n" + item.Description, Resource.networkcard);
+                    try { (netif as ToolStripMenuItem).DropDownItems.Add(item.IPv4.ToString(), Resource.ipaddress, OpenIP_Link); } catch { (netif as ToolStripMenuItem).DropDownItems.Add(item.IPv4.ToString(), null, OpenIP_Link); }
+                    try { (netif as ToolStripMenuItem).DropDownItems.Add(item.HardwareAddress.ToString(), Resource.processor, CopyHWID); } catch { (netif as ToolStripMenuItem).DropDownItems.Add(item.HardwareAddress.ToString(), null, CopyHWID); }
+                    try { (netif as ToolStripMenuItem).DropDownItems.Add(item.Description, Resource.comment); } catch { (netif as ToolStripMenuItem).DropDownItems.Add(item.Description); }
+                } 
+                catch (Exception ex) 
+                { 
+                    Debug.WriteLine($"Failed to add network interface menu: {ex.Message}");
+                    // Add without icons
+                    ToolStripItem netif = (interfaces as ToolStripMenuItem).DropDownItems.Add(item.Name + "\n" + item.Description);
+                    (netif as ToolStripMenuItem).DropDownItems.Add(item.IPv4.ToString(), null, OpenIP_Link);
+                    (netif as ToolStripMenuItem).DropDownItems.Add(item.HardwareAddress.ToString(), null, CopyHWID);
+                    (netif as ToolStripMenuItem).DropDownItems.Add(item.Description);
+                }
             }
 
             
+            Debug.WriteLine("Adding battery status...");
             PowerStatus pwr = SystemInformation.PowerStatus;
+            if (pwr.BatteryChargeStatus != BatteryChargeStatus.NoSystemBattery && pwr.BatteryChargeStatus != BatteryChargeStatus.Unknown)
+            {
+                string strBatteryChargingStatus = (pwr.BatteryLifePercent * 100) + "% " + pwr.BatteryChargeStatus.ToString();
+                try { menu.Items.Add(strBatteryChargingStatus, Resource.battery); } catch { menu.Items.Add(strBatteryChargingStatus); }
+            }
             
-            string strBatteryChargingStatus = (pwr.BatteryLifePercent * 100) +"% "+ pwr.BatteryChargeStatus.ToString() ;
-            menu.Items.Add(strBatteryChargingStatus, Resource.battery);
             
+            Debug.WriteLine("Adding separators and main actions...");
             menu.Items.Add(new ToolStripSeparator());
 
-            menu.Items.Add(Translation.Lang.Strings.ShutdownPC, Resource.power, OnShutdown);
-            menu.Items.Add(Translation.Lang.Strings.RebootPC, Resource.reboot, OnReboot);
-            menu.Items.Add(Translation.Lang.Strings.LockScreen, Resource.padlock, OnLock);
-            menu.Items.Add(Translation.Lang.Strings.Hibernation, Resource.hibernate, OnHibernate);
-            menu.Items.Add(Translation.Lang.Strings.Sleep, Resource.sleep, OnSleep);
+            try { menu.Items.Add(Translation.Lang.Strings.ShutdownPC, Resource.power, OnShutdown); } catch { menu.Items.Add(Translation.Lang.Strings.ShutdownPC, null, OnShutdown); }
+            try { menu.Items.Add(Translation.Lang.Strings.RebootPC, Resource.reboot, OnReboot); } catch { menu.Items.Add(Translation.Lang.Strings.RebootPC, null, OnReboot); }
+            try { menu.Items.Add(Translation.Lang.Strings.LockScreen, Resource.padlock, OnLock); } catch { menu.Items.Add(Translation.Lang.Strings.LockScreen, null, OnLock); }
+            try { menu.Items.Add(Translation.Lang.Strings.Hibernation, Resource.hibernate, OnHibernate); } catch { menu.Items.Add(Translation.Lang.Strings.Hibernation, null, OnHibernate); }
+            try { menu.Items.Add(Translation.Lang.Strings.Sleep, Resource.sleep, OnSleep); } catch { menu.Items.Add(Translation.Lang.Strings.Sleep, null, OnSleep); }
 
-
-
-
+            Debug.WriteLine("Adding Tasks and Shortcuts menus...");
             menu.Items.Add(new ToolStripSeparator());
-            ToolStripItem tasks = menu.Items.Add(Translation.Lang.Strings.Tasks, Resource.tasks, OnTasks);
-            ToolStripItem links = menu.Items.Add(Translation.Lang.Strings.Shortcuts, Resource.shortcuts);
-            (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.Sleep, Resource.sleep, CreateShortcut);
-            (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.ShutdownPC, Resource.power, CreateShortcut);
-            (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.Hibernation, Resource.hibernate, CreateShortcut);
-            (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.LockScreen, Resource.padlock, CreateShortcut);
-            (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.RebootPC, Resource.reboot, CreateShortcut);
-            (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.CancelTasks, Resource.cancel, CreateShortcut);
+            try { ToolStripItem tasks = menu.Items.Add(Translation.Lang.Strings.Tasks, Resource.tasks, OnTasks); } catch { ToolStripItem tasks = menu.Items.Add(Translation.Lang.Strings.Tasks, null, OnTasks); }
+            ToolStripItem links;
+            try { links = menu.Items.Add(Translation.Lang.Strings.Shortcuts, Resource.shortcuts); } catch { links = menu.Items.Add(Translation.Lang.Strings.Shortcuts); }
+            
+            Debug.WriteLine("Adding shortcut submenu items...");
+            try { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.Sleep, Resource.sleep, CreateShortcut); } catch { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.Sleep, null, CreateShortcut); }
+            try { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.ShutdownPC, Resource.power, CreateShortcut); } catch { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.ShutdownPC, null, CreateShortcut); }
+            try { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.Hibernation, Resource.hibernate, CreateShortcut); } catch { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.Hibernation, null, CreateShortcut); }
+            try { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.LockScreen, Resource.padlock, CreateShortcut); } catch { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.LockScreen, null, CreateShortcut); }
+            try { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.RebootPC, Resource.reboot, CreateShortcut); } catch { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.RebootPC, null, CreateShortcut); }
+            try { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.CancelTasks, Resource.cancel, CreateShortcut); } catch { (links as ToolStripMenuItem).DropDownItems.Add(Translation.Lang.Strings.CancelTasks, null, CreateShortcut); }
 
-            menu.Items.Add(Translation.Lang.Strings.Settings, Resource.settings, OnSettings);
-            menu.Items.Add(Translation.Lang.Strings.CancelTasks, Resource.save, OnCancel);
-            menu.Items.Add(Translation.Lang.Strings.ExitApp, Resource.close, OnExit);
+            Debug.WriteLine("Adding final menu items...");
+            try { menu.Items.Add(Translation.Lang.Strings.Settings, Resource.settings, OnSettings); } catch { menu.Items.Add(Translation.Lang.Strings.Settings, null, OnSettings); }
+            try { menu.Items.Add(Translation.Lang.Strings.CancelTasks, Resource.save, OnCancel); } catch { menu.Items.Add(Translation.Lang.Strings.CancelTasks, null, OnCancel); }
+            try { menu.Items.Add(Translation.Lang.Strings.ExitApp, Resource.close, OnExit); } catch { menu.Items.Add(Translation.Lang.Strings.ExitApp, null, OnExit); }
 
             
 
 
-            tray.Icon = new Icon(Resource.icon, 40, 40);
+            Debug.WriteLine("Setting up tray icon...");
+            try 
+            { 
+                tray.Icon = new Icon(Resource.icon, 40, 40); 
+            } 
+            catch (Exception ex) 
+            { 
+                Debug.WriteLine($"Failed to load main icon: {ex.Message}");
+                // Fallback to default system icon
+                tray.Icon = SystemIcons.Application;
+            }
 #if DEBUG
-            tray.Icon = new Icon(Resource.icon_debug, 40, 40);
-
+            try 
+            { 
+                tray.Icon = new Icon(Resource.icon_debug, 40, 40); 
+            } 
+            catch (Exception ex) 
+            { 
+                Debug.WriteLine($"Failed to load debug icon: {ex.Message}");
+                // Keep main icon if debug icon fails
+            }
 #endif
             tray.Text = "PCShutdown";
             tray.DoubleClick += Tray_Click;
 
+            Debug.WriteLine("Making tray visible and setting context menu...");
             tray.Visible = true;
             tray.ContextMenuStrip = menu;
 
+            Debug.WriteLine("Starting server...");
             Server.Start();
+            Debug.WriteLine("Tray menu setup completed successfully!");
         }
 
         public static async void ShowToast(string text, string attrib_text = "")
         {
+            try
+            {
+                // Determine which parameter is the title and which is the body.
+                // Some call sites historically pass (text, attrib) and others (attrib, text).
+                // Heuristic: if one parameter contains newlines or is significantly longer,
+                // treat it as the body.
+                string titleCandidate = attrib_text ?? string.Empty;
+                string bodyCandidate = text ?? string.Empty;
 
+                bool attribLooksLikeBody = false;
+                if (!string.IsNullOrWhiteSpace(attrib_text))
+                {
+                    if (attrib_text.Contains("\n") || attrib_text.Length > 80)
+                        attribLooksLikeBody = true;
+                    else if (!string.IsNullOrWhiteSpace(text) && attrib_text.Length > text.Length + 20)
+                        attribLooksLikeBody = true;
+                }
+
+                if (attribLooksLikeBody)
+                {
+                    // swap
+                    titleCandidate = text ?? string.Empty;
+                    bodyCandidate = attrib_text ?? string.Empty;
+                }
+
+                Image icon = ResolveToastIcon(titleCandidate, bodyCandidate);
+                Debug.WriteLine($"ShowToast -> title:'{titleCandidate}' body:'{bodyCandidate}'");
+                if (GlobalForm != null && !GlobalForm.IsDisposed)
+                {
+                    GlobalForm.BeginInvoke((MethodInvoker)delegate
+                    {
+                        try
+                        {
+                            ToastManager.ShowToast(titleCandidate, bodyCandidate, icon, Program.Cfg.DarkMode);
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"Failed to show custom toast: {ex.Message}");
+                        }
+                    });
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to create custom toast: {ex.Message}");
+            }
+
+            // Fallback to OS toast if custom UI not available
             await Task.Run(() => {
-                var toast = new ToastContentBuilder();
-                toast.AddArgument("action", "viewConversation");
-                toast.AddArgument("conversationId", 1);
-                toast.AddText(text);
-                toast.AddAttributionText(attrib_text);
-                toast.SetToastDuration(ToastDuration.Short);
-                
-                toast.Show();
+                try
+                {
+                    var toast = new ToastContentBuilder();
+                    toast.AddText("PCShutdown");
+                    if (!string.IsNullOrWhiteSpace(attrib_text)) toast.AddText(attrib_text);
+                    if (!string.IsNullOrWhiteSpace(text)) toast.AddText(text);
+                    toast.SetToastDuration(ToastDuration.Short);
+                    toast.Show();
+                }
+                catch { }
             });
+        }
 
+        private static Image ResolveToastIcon(string attrib, string text)
+        {
+            try
+            {
+                // Prefer action by attribution line - use PNG resources
+                if (!string.IsNullOrWhiteSpace(attrib))
+                {
+                    if (attrib == Translation.Lang.Strings.RebootPC) return Resource.reboot;
+                    if (attrib == Translation.Lang.Strings.ShutdownPC) return Resource.power;
+                    if (attrib == Translation.Lang.Strings.Sleep) return Resource.sleep;
+                    if (attrib == Translation.Lang.Strings.Hibernation) return Resource.hibernate;
+                    if (attrib == Translation.Lang.Strings.LockScreen || attrib == Translation.Lang.Strings.UnlockScreen) return Resource.padlock;
+                    if (attrib == Translation.Lang.Strings.Notification) return Resource.shortcuts;
+                    if (attrib == Translation.Lang.Strings.Tasks || attrib == Translation.Lang.Strings.TasksCanceled) return Resource.tasks;
+                    if (attrib == Translation.Lang.Strings.Settings) return Resource.settings;
+                }
+                // Fallback heuristics from text
+                var t = (text ?? string.Empty).ToLowerInvariant();
+                if (t.Contains("reboot") || t.Contains("перезаг")) return Resource.reboot;
+                if (t.Contains("shutdown") || t.Contains("выключ")) return Resource.power;
+                if (t.Contains("sleep") || t.Contains("спящ")) return Resource.sleep;
+                if (t.Contains("hibernate") || t.Contains("гибер")) return Resource.hibernate;
+                if (t.Contains("lock") || t.Contains("блок")) return Resource.padlock;
+                if (t.Contains("volume") || t.Contains("громк") || t.Contains("mute") || t.Contains("звук")) return Resource.settings;
+            }
+            catch (Exception ex) 
+            { 
+                Debug.WriteLine($"Error resolving toast icon: {ex.Message}"); 
+            }
+            // Default fallback to main app icon
+            try { return Resource.icon?.ToBitmap(); } catch (Exception ex) { Debug.WriteLine($"Error getting default icon: {ex.Message}"); return null; }
         }
 
         private void CopyHWID(object sender, EventArgs e)
@@ -238,6 +377,89 @@ namespace PCShutdown.Classes
            Forms.ShowForm(typeof(ConfigForm));
         }
 
+        private async void OnMqttMessageReceived(object sender, string command)
+        {
+            try
+            {
+                Debug.WriteLine($"MQTT Command received: {command}");
+                
+                if (string.IsNullOrEmpty(command))
+                    return;
+
+                // Parse volume commands
+                if (command.StartsWith("VolumeSet:"))
+                {
+                    var volumeStr = command["VolumeSet:".Length..];
+                    if (int.TryParse(volumeStr, out int volume))
+                    {
+                        AudioManager.SetMasterVolume(volume);
+                        //ShowToast($"Volume set to {volume}%", "Volume");
+                    }
+                    return;
+                }
+
+                if (command.StartsWith("VolumeMute:"))
+                {
+                    var muteStr = command["VolumeMute:".Length..];
+                    if (bool.TryParse(muteStr, out bool mute))
+                    {
+                        AudioManager.SetMasterVolumeMute(mute);
+                        //ShowToast($"Mete", "Volume");
+                    }
+                    return;
+                }
+                if (command.StartsWith("Lock:"))
+                {
+                    var pinStr = command["Lock:".Length..];
+
+                    if (int.TryParse(pinStr, out int pin))
+                    {
+                        Server.AddTask(ShutdownTask.TaskType.Lock, DateTime.Now, pin.ToString());;
+                    }
+                    else
+                    {
+                        Server.AddTask(ShutdownTask.TaskType.Lock, DateTime.Now, Cfg.UnlockPin);
+                    }
+                    return;
+                }
+                // Parse other commands
+                    var taskType = command switch
+                {
+                    "ShutdownPC" => ShutdownTask.TaskType.ShutdownPC,
+                    "RebootPC" => ShutdownTask.TaskType.RebootPC,
+                    "Sleep" => ShutdownTask.TaskType.Sleep,
+                    //"Lock" => ShutdownTask.TaskType.Lock,
+                    "Unlock" => ShutdownTask.TaskType.Unlock,
+                    "VolumeMute" => ShutdownTask.TaskType.VolumeMute,
+                    "MediaPause" => ShutdownTask.TaskType.MediaPause,
+                    "MediaNext" => ShutdownTask.TaskType.MediaNext,
+                    "MediaPrev" => ShutdownTask.TaskType.MediaPrev,
+                    "ScreenOff" => ShutdownTask.TaskType.ScreenOff,
+                    "ScreenOn" => ShutdownTask.TaskType.ScreenOn,
+                    "Screenshot" => ShutdownTask.TaskType.Screenshot,
+                    "Cancel" => ShutdownTask.TaskType.Cancel,
+                    _ => ShutdownTask.TaskType.None
+                };
+
+                if (taskType != ShutdownTask.TaskType.None)
+                {
+                    Server.AddTask(taskType, DateTime.Now);
+                    ShowToast($"MQTT Command executed: {command}", "MQTT");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"MQTT Command Error: {ex.Message}");
+            }
+        }
+
+        public static async Task StopMqttAsync()
+        {
+            if (MqttClient != null)
+            {
+                await MqttClient.StopAsync();
+            }
+        }
         
     }
 }

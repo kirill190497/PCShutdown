@@ -43,7 +43,7 @@ namespace PCShutdown.Forms
 
             foreach (var task in tasks)
             {
-                string[] item = { task.ID.ToString(), task.GetTranslatedTypeName(), task.Date.ToString(), task.Comment };
+                string[] item = { task.ID.ToString(), task.GetTranslatedTypeName(), task.Date.ToString("yyyy-MM-dd HH:mm"), task.Comment };
                 TaskList.Items.Add(new ListViewItem(item));
             }
         }
@@ -92,6 +92,27 @@ namespace PCShutdown.Forms
             }
 
 
+        }
+
+        private void TaskList_DoubleClick(object sender, EventArgs e)
+        {
+            if (TaskList.SelectedItems.Count == 1)
+            {
+                var sel = TaskList.SelectedItems[0];
+                int id = int.Parse(sel.SubItems[0].Text);
+                var cur = sel.SubItems[2].Text;
+                if (DateTime.TryParse(cur, out var when))
+                {
+                    using (var dlg = new DateTimePickerForm(when))
+                    {
+                        if (dlg.ShowDialog(this) == DialogResult.OK)
+                        {
+                            Server.UpdateTaskTime(id, dlg.Value);
+                            UpdateList();
+                        }
+                    }
+                }
+            }
         }
 
         private void RemoveAll_Click(object sender, EventArgs e)

@@ -14,3 +14,10 @@ D:\source\csharp\PCShutdown\Updater\bin\Debug\net8.0\Glob.dll
 D:\source\csharp\PCShutdown\Updater\obj\Debug\net8.0\Updater.csproj.AssemblyReference.cache
 D:\source\csharp\PCShutdown\Updater\bin\Debug\net8.0\Newtonsoft.Json.dll
 D:\source\csharp\PCShutdown\Updater\obj\Debug\net8.0\Updater.csproj.Up2Date
+E:\PCShutdown\Updater\obj\Debug\net8.0\Updater.csproj.AssemblyReference.cache
+E:\PCShutdown\Updater\obj\Debug\net8.0\Updater.GeneratedMSBuildEditorConfig.editorconfig
+E:\PCShutdown\Updater\obj\Debug\net8.0\Updater.AssemblyInfoInputs.cache
+E:\PCShutdown\Updater\obj\Debug\net8.0\Updater.AssemblyInfo.cs
+E:\PCShutdown\Updater\obj\Debug\net8.0\Updater.csproj.CoreCompileInputs.cache
+E:\PCShutdown\Updater\obj\Debug\net8.0\Updater.dll
+E:\PCShutdown\Updater\obj\Debug\net8.0\refint\Updater.dll

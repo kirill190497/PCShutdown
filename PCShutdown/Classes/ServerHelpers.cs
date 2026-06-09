@@ -1,8 +1,13 @@
-﻿using System;
+﻿using PCShutdown.Classes;
+using PCShutdown.Classes.TelegramBot;
+using System;
+using System.Buffers.Text;
+using System.Globalization;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
-using System.Management;
+using System.Linq;
 using static PCShutdown.Classes.Shortcut;
 internal static partial class ServerHelpers
 {
@@ -72,11 +77,27 @@ internal static partial class ServerHelpers
         mouse_event(0x0001, 1,1, uint.MinValue, IntPtr.Zero);
     }
 
+  
+    public class MonitorInfo
+    {
+        public string Model;
+        public string Manufacturer;
+        public bool Active;
+        public object Data;
+    }
+
+    private static string ToReadableString(this ushort[] ushorts)
+    {
+        string res = new string(ushorts.Select(x => (char)x).ToArray());
+        return new string(res).TrimEnd('\0');
+
+    }
     public static object GetMonitorState()
     {
 
         var query = "select * from WmiMonitorID";
-        object isActive = false;
+        object wmi = false;
+        MonitorInfo monitor = new();
         using (var wmiSearcher = new ManagementObjectSearcher("\\root\\wmi", query))
         {
             var results = wmiSearcher.Get();
@@ -85,13 +106,18 @@ internal static partial class ServerHelpers
             {
                 // get the "Active" property and cast to a boolean, which should 
                 // tell us if the display is active. I've interpreted this to mean "on"
-                
-                
-                isActive = wmiObj["Active"];
-                //MessageBox.Show(isActive.ToString());
+
+
+                monitor.Model = ((ushort[])wmiObj["UserFriendlyName"]).ToReadableString();// ["Active"];
+                monitor.Manufacturer = ((ushort[])wmiObj["ManufacturerName"]).ToReadableString();
+                monitor.Active = bool.Parse(wmiObj["Active"].ToString());
+                //monitor.Data = ((ushort[])wmiObj["SerialNumberID"]).ToReadableString();
+                //ShutdownTelegramBot.SendMessage(wmi.ToString());
+
             }
         }
-        return isActive;
+
+        return monitor;
     }
 
     public static void EmulateKeyClick(Keys key, bool broadcast = true)

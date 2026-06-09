@@ -83,10 +83,7 @@ namespace PCShutdown.Classes
                 ShutdownApp.GlobalForm.Invoke((MethodInvoker)delegate () {
                     var instance = find.Instance;
                     instance.StartPosition = FormStartPosition.CenterScreen;
-                    if (Program.Cfg.DarkMode)
-                    {
-                        _ = new DarkModeCS(instance);
-                    }
+                    _ = new DarkModeCS(instance, true, false, Program.Cfg.DarkMode);
                     if (instance.InvokeRequired)
                     {
                         instance.Invoke((MethodInvoker)delegate () {
@@ -115,10 +112,7 @@ namespace PCShutdown.Classes
                 _ = ShutdownApp.GlobalForm.Invoke((MethodInvoker)delegate ()
                 {
                     instance.StartPosition = FormStartPosition.CenterScreen;
-                    if (Program.Cfg.DarkMode)
-                    {
-                        _ = new DarkModeCS(instance);
-                    }
+                    _ = new DarkModeCS(instance, true, false, Program.Cfg.DarkMode);
                     if (instance.InvokeRequired)
                     {
                         instance.Invoke((MethodInvoker)delegate ()

@@ -1,128 +1,231 @@
-﻿
-<form class="row g-2">
-  <div class="form-floating">
-    
-    <select class="form-select" id="action">
-      <option value="shutdown">{{strings.ShutdownPC}}</option>
-      <option value="reboot">{{strings.RebootPC}}</option>
-      <option selected value="lock">{{strings.LockScreen}}</option>
-      <option value="sleep">{{strings.Sleep}}</option>
-      <option value="hibernate">{{strings.Hibernation}}</option>
-      <option value="notification">{{strings.Notification}}</option>
-  
-    </select>
-    <label class="" for="action">{{strings.Action}}</label>
+﻿<div class="container panel">
+  <div class="row g-4">
+    <div class="col-12 col-lg-6">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5 class="card-title mb-3">{{strings.Action}}</h5>
+          <div class="mb-3">
+            <select class="form-select form-select-lg" id="action">
+              <option value="shutdown">{{strings.ShutdownPC}}</option>
+              <option value="reboot">{{strings.RebootPC}}</option>
+              <option selected value="lock">{{strings.LockScreen}}</option>
+              <option value="sleep">{{strings.Sleep}}</option>
+              <option value="hibernate">{{strings.Hibernation}}</option>
+              <option value="notification">{{strings.Notification}}</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="message">{{strings.Message}}</label>
+            <textarea class="form-control" id="message" rows="3"></textarea>
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="date">{{strings.ExecTime}}</label>
+            <input class="form-control" id="date" type="datetime-local">
+          </div>
+          <div class="d-flex gap-2">
+            <button type="button" id="send"  class="btn btn-success btn-tile flex-fill">{{strings.SendButton}}</button>
+            <button type="button" id="cancel"  class="btn btn-warning btn-tile flex-fill">{{strings.CancelTasks}}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-lg-6">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5 class="card-title mb-3">{{strings.Volume}}</h5>
+          <div class="d-flex align-items-center gap-3 mb-1">
+            <button type="button" id="media_volume_mute" class="btn btn-outline-danger btn-icon" title="Mute">
+              <i class="fa-solid fa-volume-xmark"></i>
+            </button>
+            <div class="volume-display"><span id="label_volume">0</span></div>
+          </div>
+          <input type="range" class="form-range" min="0" max="100" id="volume_level" value="">
+          <div class="d-flex justify-content-between mt-2"><small>0</small><small>100</small></div>
+          <hr>
+          <h6 class="mb-3">{{strings.Media}}</h6>
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="media-cover" aria-label="{{strings.Media}}">
+              <img id="media_cover" class="media-cover-img d-none" alt="cover">
+              <div id="media_placeholder" class="media-cover-ph">
+                <i class="fa-solid fa-music"></i>
+              </div>
+            </div>
+            <div class="flex-grow-1">
+              <h5 class="mb-1" id="media_artist"></h5>
+              <h6 class="mb-1 " id="media_title"></h6>
+              <div class="text-muted small" id="media_subtitle"></div>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2">
+            <button type="button" id="media_prev"  class="btn btn-outline-success btn-tile flex-fill" title="{{strings.Previous}}">
+              <i class="fa-solid fa-backward-step"></i>
+            </button>
+            <button type="button" id="media_pause"  class="btn btn-outline-success btn-tile flex-fill" title="{{strings.PlayPause}}">
+              <i class="fa-solid fa-play"></i>
+              <i class="fa-solid fa-pause"></i>
+            </button>
+            <button type="button" id="media_next"  class="btn btn-outline-success btn-tile flex-fill" title="{{strings.Next}}">
+              <i class="fa-solid fa-forward-step"></i>
+            </button>
+          </div>
+
+          
+    </div>
+      </div>
+    </div>
   </div>
-  <div class="form-floating">
-    <textarea class="form-control" placeholder="Leave a comment here" id="message" style="height: 100px"></textarea>
-    <label for="message">{{strings.Message}}</label>
-    </div>
-  <div class="form-floating">
-    <input class="form-control" id="date" type="datetime-local">
-      <label for="date">{{strings.ExecTime}}</label>
-    </div>
-  <button type="button" id="send"  class="btn btn-success">{{strings.SendButton}}</button>
-  <button type="button" id="cancel"  class="btn btn-warning">{{strings.CancelTasks}}</button>
-	<label for="volume_level" id="label_volume" class="form-label">Volume: </label>
-	<input type="range" class="form-range" min="0" max="100" id="volume_level" value="">
-
-
-		<button type="button" id="media_volume_mute"  class="btn  btn-lg">
-			<img src="mute.png">
-		</button>
-
-	<div class="btn-group btn-group-lg" role="group" aria-label="Media">
-		<button type="button" id="media_volume_level"  class="btn btn-outline-success btn-lg" disabled=""></button>
-		<button type="button" id="media_prev"  class="btn btn-outline-success btn-lg">
-			<img src="previous.png">
-		</button>
-		<button type="button" id="media_pause"  class="btn btn-outline-success btn-lg">
-			<img src="play.png">
-			<img src="pause.png">
-		</button>		
-		<button type="button" id="media_next"  class="btn btn-outline-success btn-lg">
-			<img src="next.png">
-		</button>
-		<button type="button" id="media_volume_level"  class="btn btn-outline-success btn-lg" disabled=""></button>
-	</div>
-</form>
+</div>
 
 <script src="https://code.jquery.com/jquery-3.6.3.min.js" integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU=" crossorigin="anonymous"></script>
 
 <script>
-	$( document ).ready(function() {
-	var tzoffset = (new Date()).getTimezoneOffset() * 60000; //offset in milliseconds
-	var date = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1);
-	//var date = new Date().toISOString();
-	var today = date.slice(0, date.lastIndexOf(":") );
-	console.log( date);
-	$("#date").val(today);
-	$("#date").attr( 'min',today);
-	$.get( "/?&password={{password}}&message=test&value={value}&response=json", function( data ) {
-	$( ".result" ).html( data );
-	var json = JSON.parse(data);
-	var volume = JSON.parse(json.value);
+  var _state = { muted: false };
+  function readState(){
+    var password = window.currentPassword || '{{password}}';
+    if (!password) {
+      console.log('No password available, skipping readState');
+      return Promise.resolve();
+    }
+    return $.get('/?&password=' + password + '&message=test&value={value}&response=json')
+  .then(function(data){
+  var json = JSON.parse(data);
+  var volume = json.value;
 
-	$("#volume_level").val(volume.level)
-	$("#label_volume").text('Volume: ' + volume.level)
-
-
-	if (volume.mute){
-	$("#media_volume_mute").addClass('btn-danger').removeClass('btn-outline-danger');
-	$("#label_volume").text("Muted");
-	}
-	else{$("#media_volume_mute").addClass('btn-outline-danger').removeClass('btn-danger');}
-	});
-
-	});
-	$("#cancel").on("click", function() {
-	shutdown_action("cancel", "{{password}}", "{{strings.CancelTasks}}", 0);
-	});
-
-	$("#media_pause").on("click", function() {
-	shutdown_action("media_pause", "{{password}}", "Pause", 0);
-	});
-
-	$("#media_next").on("click", function() {
-	shutdown_action("media_next", "{{password}}", "Next", 0);
-	});
-
-	$("#media_prev").on("click", function() {
-	shutdown_action("media_prev", "{{password}}", "Previous", 0);
-	});
-
-	$("#media_volume_mute").on("click", function() {
-	var val = 1;
-	var txt = $("#label_volume").text();
-	if (txt == "Muted"){val=0}
-	$.get( "/?action=alexstar_mute&password={{password}}&message=test&value="+val, function( data ) {
-	$( ".result" ).html( data );
-	location.reload();
-	});
-	//shutdown_action("media_volume_mute", "{{password}}", "Mute", 0);
-	});
+  $("#volume_level").val(volume.volume);
+  _state.muted = !!volume.mute_state;
+  $("#label_volume").text(_state.muted ? '{{strings.Muted}}' : (''+volume.volume));
+  var isPlaying = volume.playback_info.state == "Playing" ? true : false;
+  var hasTitle = !!volume.playback_info.title;
+  var hasArtist = !!volume.playback_info.artist;
+  var hasCover = !!volume.playback_info.cover;
+  if (hasTitle){ $("#media_title").toggle(true).text(volume.playback_info.title); } else { $("#media_title").toggle(false); }
+  if (hasArtist){ $("#media_artist").text(volume.playback_info.artist); } else { $("#media_artist").text('{{strings.NothingPlaying}}'); }
+  $("#media_placeholder").toggle(!hasCover);
+  $("#media_cover").toggleClass('d-none', !hasCover);
+  if (isPlaying || hasTitle || hasArtist)
+  {
+  $("#media_cover").attr('src', 'data:image/png;base64,'+volume.playback_info.cover);
+  }
+  else {
+  $("#media_cover").attr('src', '');
+  }
 
 
+  $("#media_pause i.fa-play").toggle(!isPlaying);
+  $("#media_pause i.fa-pause").toggle(isPlaying);
+  if (volume.mute_state){
+  $("#media_volume_mute").addClass('btn-danger').removeClass('btn-outline-danger');
+  } else {
+  $("#media_volume_mute").addClass('btn-outline-danger').removeClass('btn-danger');
+  }
 
-	$("#volume_level").on("change", function() {
-	var date =  new Date( $("#date").val()).getTime();
-	var val = $("#volume_level").val();
-	$.get( "/?action=alexstar_volume&password={{password}}&message=test&value="+val, function( data ) {
-	$( ".result" ).html( data );
-	location.reload();
-	});
+  });
+  }
 
-	
-	});
+  $(document).ready(function(){
+  var tzoffset = (new Date()).getTimezoneOffset() * 60000;
+  var date = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1);
+  var today = date.slice(0, date.lastIndexOf(":"));
+  $("#date").val(today);
+  $("#date").attr('min', today);
+  readState();
+  setInterval(readState, 1000);
+  });
 
+  $("#cancel").on("click", function(){
+  var password = window.currentPassword || '{{password}}';
+  if (!password) {
+  showToast('{{strings.PleaseEnterPassword}}', 'error');
+  return;
+  }
+  $.get('/?action=cancel&password=' + password)
+      .done(function(){ showToast('{{strings.TasksCanceled}}', 'success'); })
+      .fail(function(){ showToast('{{strings.CancelFailed}}', 'error'); });
+  });
 
+  $("#media_pause").on("click", function(){
+    var password = window.currentPassword || '{{password}}';
+    if (!password) {
+      showToast('{{strings.PleaseEnterPassword}}', 'error');
+      return;
+    }
+    $.get('/?action=media_pause&password=' + password)
+      .done(function(){ showToast('{{strings.ToastPlayPause}}', 'success'); })
+      .fail(function(){ showToast('{{strings.MediaPauseFailed}}', 'error'); });
+  });
+  $("#media_next").on("click", function(){
+    var password = window.currentPassword || '{{password}}';
+    if (!password) {
+      showToast('{{strings.PleaseEnterPassword}}', 'error');
+      return;
+    }
+    $.get('/?action=media_next&password=' + password)
+      .done(function(){ showToast('{{strings.ToastNext}}', 'success'); })
+      .fail(function(){ showToast('{{strings.MediaNextFailed}}', 'error'); });
+  });
+  $("#media_prev").on("click", function(){
+    var password = window.currentPassword || '{{password}}';
+    if (!password) {
+      showToast('{{strings.PleaseEnterPassword}}', 'error');
+      return;
+    }
+    $.get('/?action=media_prev&password=' + password)
+      .done(function(){ showToast('{{strings.ToastPrev}}', 'success'); })
+      .fail(function(){ showToast('{{strings.MediaPrevFailed}}', 'error'); });
+  });
 
-	$("#send").on("click", function() {
+  $("#media_volume_mute").on("click", function(){
+    var val = _state.muted ? 0 : 1;
+    var password = window.currentPassword || '{{password}}';
+    if (!password) {
+      showToast('{{strings.PleaseEnterPassword}}', 'error');
+      return;
+    }
+    $.get('/?action=alexstar_mute&password=' + password + '&message=test&value=' + val)
+      .done(function(){ showToast(val? '{{strings.Muted}}' : '{{strings.Unmuted}}', 'success'); })
+      .fail(function(){ showToast('{{strings.MuteActionFailed}}', 'error'); })
+      .always(function(){ readState(); });
+  });
 
-	var action = $( "#action option:selected" ).val();
-	var message = $("#message").val();
-	var date =  new Date( $("#date").val()).getTime();
+  var _volTimer;
+  $("#volume_level").on("input", function(){
+    clearTimeout(_volTimer);
+    var val = $("#volume_level").val();
+    _volTimer = setTimeout(function(){
+      var password = window.currentPassword || '{{password}}';
+      if (!password) {
+        showToast('{{strings.PleaseEnterPassword}}', 'error');
+        return;
+      }
+      $.get('/?action=alexstar_volume&password=' + password + '&message=test&value=' + val)
+        .done(function(){ showToast('{{strings.Volume}}: '+val, 'success'); })
+        .fail(function(){ showToast('{{strings.ChangeVolumeFailed}}', 'error'); })
+        .always(function(){ readState(); });
+    }, 200);
+  });
 
-	shutdown_action(action, "{{password}}", message, date);
-	});
+  $("#send").on("click", function(){
+    var action = $("#action option:selected").val();
+    var message = $("#message").val();
+    var date = new Date($("#date").val()).getTime();
+    var password = window.currentPassword || '{{password}}';
+    if (!password) {
+      showToast('{{strings.PleaseEnterPassword}}', 'error');
+      return;
+    }
+    var needsConfirm = ['shutdown','reboot','sleep','hibernate'].indexOf(action) !== -1;
+    if(needsConfirm){
+      var map = { shutdown: '{{strings.ShutdownPC}}', reboot: '{{strings.RebootPC}}', sleep: '{{strings.Sleep}}', hibernate: '{{strings.Hibernation}}' };
+      if(!confirm(map[action] + '?')){ return; }
+    }
+    // For lock/notification keep redirect behavior to show proper UI
+    if(action === 'lock' || action === 'notification'){
+      shutdown_action(action, password, message, date);
+      return;
+    }
+    $.get('/?action='+action+'&password='+password+'&message='+encodeURIComponent(message)+'&time='+date)
+      .done(function(){ showToast('{{strings.CommandSent}}: '+action, 'success'); })
+      .fail(function(){ showToast('{{strings.CommandFailed}}: '+action, 'error'); });
+  });
 </script>
