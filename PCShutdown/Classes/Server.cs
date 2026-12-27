@@ -1,4 +1,4 @@
-﻿using AudioSwitcher.AudioApi;
+using AudioSwitcher.AudioApi;
 using AudioSwitcher.AudioApi.CoreAudio;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
@@ -68,6 +68,8 @@ namespace PCShutdown.Classes
 
         public static List<ShutdownTask> TaskList = new();
         private static readonly object TaskListLock = new();
+        private static readonly SemaphoreSlim TaskSignal = new(0);
+        private const int MqttMediaPollIntervalMs = 2000;
 
         private static CancellationTokenSource _cts;
         private static Task _listenTask;
@@ -136,7 +138,10 @@ namespace PCShutdown.Classes
         }
 
 
-        // Removed _tasksChanged as we now use async Task.Delay instead of WaitHandle
+        private static void SignalTasksChanged()
+        {
+            TaskSignal.Release();
+        }
 
         public static void AddTask(ShutdownTask.TaskType type, DateTime date, string comment = "")
         {
@@ -149,25 +154,30 @@ namespace PCShutdown.Classes
                 }
                 TaskList.Add(new ShutdownTask(id, type, date, comment));
             }
-            // No need to signal _tasksChanged as we use async polling now
+            SignalTasksChanged();
         }
 
         public static void RemoveTaskByID(int id)
         {
+            bool removed;
             lock (TaskListLock)
             {
-                TaskList.Remove(TaskList.Find(x => x.ID == id));
+                removed = TaskList.Remove(TaskList.Find(x => x.ID == id));
             }
-            // No need to signal _tasksChanged as we use async polling now
+            if (removed)
+                SignalTasksChanged();
         }
 
         public static void RemoveAllTasks()
         {
+            bool hadTasks;
             lock (TaskListLock)
             {
+                hadTasks = TaskList.Count > 0;
                 TaskList.Clear();
             }
-            // No need to signal _tasksChanged as we use async polling now
+            if (hadTasks)
+                SignalTasksChanged();
         }
 
         public static List<ShutdownTask> GetTasksList()
@@ -180,67 +190,103 @@ namespace PCShutdown.Classes
 
         public static void UpdateTaskTime(int id, DateTime newDate)
         {
+            bool updated = false;
             lock (TaskListLock)
             {
                 var t = TaskList.Find(x => x.ID == id);
-                if (t != null) t.Date = newDate;
+                if (t != null)
+                {
+                    t.Date = newDate;
+                    updated = true;
+                }
             }
-            // No need to signal _tasksChanged as we use async polling now
+            if (updated)
+                SignalTasksChanged();
         }
 
         private static async Task MqttWatchdogAsync(CancellationToken cancellationToken)
         {
             Debug.WriteLine("MqttWatchdogAsync - Starting watchdog loop");
+            string cachedCoverKey = null;
+            string cachedCover = string.Empty;
+
             while (Running && !cancellationToken.IsCancellationRequested)
             {
-                var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-                var sesion = manager.GetCurrentSession();
-                string artist = null; string title = null; string cover = null; string playback = null;                //bool is_playing = false;
-                if (sesion != null)
-                {
-
-                    var mediaProperties = await sesion.TryGetMediaPropertiesAsync();
-                    playback = sesion.GetPlaybackInfo().PlaybackStatus.ToString();
-                    artist = mediaProperties.Artist;
-                    title = mediaProperties.Title;
-                    
-                    cover = await ConvertThumbnailToBase64(mediaProperties.Thumbnail);
-                }
-
-                Multimedia media = new()
-                {
-                    Volume = Convert.ToInt32(AudioManager.GetMasterVolume()),
-                    MuteState = AudioManager.GetMasterVolumeMute(),
-                    PlaybackState = playback,
-                    PlaybackInfo = new Multimedia.Playback
-                    {
-                        Artist = artist,
-                        Title = title,
-                        State = playback,
-                        Cover = cover
-                        
-                    }
-                   
-                };
-                await ShutdownApp.MqttClient.PublishMediaInfo(media);
-                int waitMs = 1000; // default tick
-                Debug.WriteLine($"MqttWatchdogAsync - Waiting {waitMs}ms for next task or change");
                 try
                 {
-                    // Use async wait instead of blocking WaitHandle
-                    await Task.Delay(waitMs, cancellationToken);
+                    // Do not query Windows media APIs while MQTT is offline. On a
+                    // reconnect the watchdog publishes the current state immediately.
+                    if (ShutdownApp.MqttClient.IsConnected)
+                    {
+                        var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                        var session = manager.GetCurrentSession();
+                        string artist = null;
+                        string title = null;
+                        string cover = null;
+                        string playback = null;
+
+                        if (session != null)
+                        {
+                            var mediaProperties = await session.TryGetMediaPropertiesAsync();
+                            playback = session.GetPlaybackInfo().PlaybackStatus.ToString();
+                            artist = mediaProperties.Artist;
+                            title = mediaProperties.Title;
+
+                            // Opening and base64-encoding album art is much more expensive
+                            // than reading text metadata. Reuse it until the track changes.
+                            string coverKey = $"{session.SourceAppUserModelId}\u001f{title}\u001f{artist}";
+                            if (!string.Equals(coverKey, cachedCoverKey, StringComparison.Ordinal))
+                            {
+                                cachedCover = await ConvertThumbnailToBase64(mediaProperties.Thumbnail);
+                                cachedCoverKey = coverKey;
+                            }
+                            cover = cachedCover;
+                        }
+                        else
+                        {
+                            cachedCoverKey = null;
+                            cachedCover = string.Empty;
+                        }
+
+                        int volume = Convert.ToInt32(Math.Clamp(AudioManager.GetMasterVolume(), 0, 100));
+                        Multimedia media = new()
+                        {
+                            Volume = volume,
+                            MuteState = AudioManager.GetMasterVolumeMute(),
+                            PlaybackState = playback,
+                            PlaybackInfo = new Multimedia.Playback
+                            {
+                                Artist = artist,
+                                Title = title,
+                                State = playback,
+                                Cover = cover
+                            }
+                        };
+                        await ShutdownApp.MqttClient.PublishMediaInfo(media);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    // A media session can disappear at any time. A failed poll must never
+                    // terminate the whole MQTT publisher.
+                    Debug.WriteLine($"MqttWatchdogAsync - Poll error: {ex.Message}");
+                }
+
+                try
+                {
+                    await Task.Delay(MqttMediaPollIntervalMs, cancellationToken);
                 }
                 catch (OperationCanceledException)
                 {
                     Debug.WriteLine("MqttWatchdogAsync - Cancellation requested");
                     break;
                 }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"MqttWatchdogAsync - Error in wait: {ex.Message}");
-                }
-
             }
+            Debug.WriteLine("MqttWatchdogAsync - Exiting watchdog loop");
         }
 
         private static async Task TaskWatchdogAsync(CancellationToken cancellationToken)
@@ -248,7 +294,7 @@ namespace PCShutdown.Classes
             Debug.WriteLine("TaskWatchdogAsync - Starting watchdog loop");
             while (Running && !cancellationToken.IsCancellationRequested)
             {
-                Debug.WriteLine("TaskWatchdogAsync - Checking for due tasks");
+                //Debug.WriteLine("TaskWatchdogAsync - Checking for due tasks");
                 List<ShutdownTask> due = new List<ShutdownTask>();
                 DateTime? nextDue = null;
                 lock (TaskListLock)
@@ -284,29 +330,29 @@ namespace PCShutdown.Classes
                     continue;
                 }
 
-                int waitMs = 1000; // default tick
+                TimeSpan wait = Timeout.InfiniteTimeSpan;
                 if (nextDue.HasValue)
                 {
                     var span = nextDue.Value - DateTime.Now;
-                    waitMs = Math.Max(0, (int)Math.Min(span.TotalMilliseconds, 60_000));
+                    if (span <= TimeSpan.Zero)
+                        continue;
+
+                    // Re-evaluate at least once a day so wall-clock/sleep adjustments
+                    // cannot postpone a task indefinitely.
+                    wait = span > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : span;
                 }
 
-                Debug.WriteLine($"TaskWatchdogAsync - Waiting {waitMs}ms for next task or change");
                 try
                 {
-                    // Use async wait instead of blocking WaitHandle
-                    await Task.Delay(waitMs, cancellationToken);
+                    // Wake immediately when the task list changes. With no tasks this
+                    // waits indefinitely instead of polling once per second/minute.
+                    await TaskSignal.WaitAsync(wait, cancellationToken);
                 }
                 catch (OperationCanceledException)
                 {
                     Debug.WriteLine("TaskWatchdogAsync - Cancellation requested");
                     break;
                 }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"TaskWatchdogAsync - Error in wait: {ex.Message}");
-                }
-                
             }
             Debug.WriteLine("TaskWatchdogAsync - Exiting watchdog loop");
         }
@@ -1015,14 +1061,6 @@ namespace PCShutdown.Classes
 
         }
 
-        private static async void ShowNotification(string message, string attrib="")
-        {
-            await Task.Run(() => { ShutdownApp.ShowToast(message, attrib); });
-
-        }
-
-
-
         public static void ExecCommand(ShutdownTask.TaskType command, int delay = 0, string message = "")
         {
             var ago = DateTime.Now.AddSeconds(delay); 
@@ -1048,7 +1086,6 @@ namespace PCShutdown.Classes
                     pin = ShutdownApp.Cfg.UnlockPin.ToString();
                     if (message != "")
                         pin = message;
-                    attrib_text = ShutdownApp.Translation.Lang.Strings.LockScreen;
                     ShutdownApp.Forms.ShowForm(typeof(Forms.ScreenLockerForm), pin);
                     break;
                 case ShutdownTask.TaskType.Unlock:
@@ -1057,7 +1094,7 @@ namespace PCShutdown.Classes
 
                     if (message != "" && message != null)
                         pin = message;
-                    attrib_text = ShutdownApp.Translation.Lang.Strings.LockScreen;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.UnlockScreen;
                     
                     ShutdownApp.Forms.CloseForm(typeof(Forms.ScreenLockerForm), pin);
                     break;
@@ -1077,48 +1114,61 @@ namespace PCShutdown.Classes
                     args = " -s -t " + delay + " -c \"PCShutdown: " + ShutdownApp.Translation.Lang.Strings.WillShutdowned + " " + ago + " \"";
                     break;
                 case ShutdownTask.TaskType.Notification:
-                    attrib_text = ShutdownApp.Translation.Lang.Strings.Notification;
-                    ShowNotification(message, attrib_text);
-                    //baloon_text = default;
+                    // There is nothing useful to show when no notification text was
+                    // supplied. A non-empty notification still gets its title and body.
+                    if (!string.IsNullOrWhiteSpace(message))
+                    {
+                        baloon_text = message;
+                        attrib_text = ShutdownApp.Translation.Lang.Strings.Notification;
+                    }
                     break;
                 case ShutdownTask.TaskType.ScreenOff:
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.ScreenOff;
                     ServerHelpers.TurnOffDisplay();
                     break;
                 case ShutdownTask.TaskType.ScreenOn:
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.ScreenOn;
                     ServerHelpers.TurnOnDisplay();
                     break;
                 case ShutdownTask.TaskType.MediaPause:
                     baloon_text = message;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.ToastPlayPause;
 
                     ServerHelpers.MediaKeyEmulate(Keys.MediaPlayPause);
                     break;
                 case ShutdownTask.TaskType.MediaNext:
                     baloon_text = message;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.ToastNext;
 
                     ServerHelpers.MediaKeyEmulate(Keys.MediaNextTrack);
                     break;
                 case ShutdownTask.TaskType.MediaPrev:
                     baloon_text = message;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.ToastPrev;
 
                     ServerHelpers.MediaKeyEmulate(Keys.MediaPreviousTrack);
                     break;
                 case ShutdownTask.TaskType.VolumeMute:
                     baloon_text = message;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.VolumeMute;
 
                     ServerHelpers.MediaKeyEmulate(Keys.VolumeMute);
                     break;
                 case ShutdownTask.TaskType.VolumeUp:
                     baloon_text = message;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.VolumeUp;
 
                     ServerHelpers.MediaKeyEmulate(Keys.VolumeUp);
                     break;
                 case ShutdownTask.TaskType.VolumeDown:
                     baloon_text = message;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.VolumeDown;
 
                     ServerHelpers.MediaKeyEmulate(Keys.VolumeDown);
                     break;
                 case ShutdownTask.TaskType.Screenshot:
                     baloon_text = message;
+                    attrib_text = ShutdownApp.Translation.Lang.Strings.Screenshot;
                     
                     break;
                 default:
@@ -1126,7 +1176,10 @@ namespace PCShutdown.Classes
                     args = default;
                     break;
             }
-            if (baloon_text != default) ShutdownApp.ShowToast(baloon_text, attrib_text);
+            // A title-only toast is valid, but a notification whose title and body are
+            // both empty is not. ShowToast applies the same guard as a final safety net.
+            if (!string.IsNullOrWhiteSpace(baloon_text) || !string.IsNullOrWhiteSpace(attrib_text))
+                ShutdownApp.ShowToast(baloon_text, attrib_text);
             if (args != default)
             {
                 ProcessStartInfo startInfo = new("netsh")
@@ -1280,4 +1333,3 @@ namespace PCShutdown.Classes
 
     }
 }
-

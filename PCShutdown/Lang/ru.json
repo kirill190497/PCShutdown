@@ -140,6 +140,8 @@
     "MQTTUsername": "MQTT Имя пользователя",
     "MQTTPassword": "MQTT Пароль",
     "MQTTBaseTopic": "Базовый топик",
-    "MQTTUseTLS": "Использовать TLS"
+    "MQTTUseTLS": "Использовать TLS",
+    "HOMEdDiscovery": "Добавлять в HOMEd Custom",
+    "HOMEdInstance": "Экземпляр (пусто — основной)"
   }
 }

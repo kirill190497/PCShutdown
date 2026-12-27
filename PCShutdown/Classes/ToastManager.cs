@@ -9,29 +9,36 @@ namespace PCShutdown.Classes
 {
     public static class ToastManager
     {
-        private static readonly List<ToastForm> _activeToasts = new List<ToastForm>();
-        private static readonly object _lockObject = new object();
-        private const int ToastSpacing = 10; // Отступ между тостами
+        private static readonly List<ToastForm> _activeToasts = new();
+        private static readonly object _lockObject = new();
+        private const int ToastSpacing = 10;
+        private const int ScreenEdgeMargin = 16;
 
         public static void ShowToast(string title, string text = "", Image icon = null, bool? forceDark = null)
         {
+            title ??= string.Empty;
+            text ??= string.Empty;
+            if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(text))
+                return;
+
             lock (_lockObject)
             {
                 try
                 {
+                    // Rapid repeats of the same action (or a broker retry) refresh the
+                    // visible toast instead of stacking identical copies over each other.
+                    var existing = _activeToasts.FirstOrDefault(t =>
+                        !t.IsDisposed && t.Matches(title, text));
+                    if (existing != null && existing.TryRefreshLifetime())
+                        return;
+
                     var toast = new ToastForm(title, text, icon, forceDark);
                     toast.FormClosed += OnToastClosed;
+                    toast.Shown += (s, e) => PositionToasts();
                     
                     _activeToasts.Add(toast);
                     toast.Show();
-                    
-                    // Позиционируем после показа, чтобы анимация работала правильно
-                    System.Threading.Tasks.Task.Delay(50).ContinueWith(_ => {
-                        lock (_lockObject)
-                        {
-                            PositionToasts();
-                        }
-                    });
+                    PositionToasts();
                 }
                 catch (Exception ex)
                 {
@@ -54,32 +61,20 @@ namespace PCShutdown.Classes
 
         private static void PositionToasts()
         {
-            if (_activeToasts.Count == 0) return;
+            int bottomEdge = Screen.PrimaryScreen.WorkingArea.Bottom - ScreenEdgeMargin;
 
-            var screen = Screen.PrimaryScreen.WorkingArea;
-            var rightEdge = screen.Right - 16;
-            var bottomEdge = screen.Bottom - 16;
-
-            // Сортируем тосты по времени создания (новые сверху)
-            var sortedToasts = _activeToasts.OrderBy(t => t.CreatedAt).ToList();
-
-            for (int i = 0; i < sortedToasts.Count; i++)
+            // _activeToasts is in creation order: the oldest toast occupies the bottom
+            // slot and each newer toast gets a slot above it. Every form receives its
+            // own target Top; the form animation moves towards that target instead of
+            // always returning to the bottom of the screen.
+            foreach (var toast in _activeToasts.ToArray())
             {
-                var toast = sortedToasts[i];
-                if (toast.IsDisposed) continue;
-                if (toast.InvokeRequired)
-                {
-                    toast.BeginInvoke(() =>
-                    {
-                        toast.Left = rightEdge - toast.Width;
-                        toast.Top = bottomEdge - toast.Height - (i * (toast.Height + ToastSpacing));
-                    });
-                }
-                else
-                {
-                    toast.Left = rightEdge - toast.Width;
-                    toast.Top = bottomEdge - toast.Height - (i * (toast.Height + ToastSpacing));
-                }
+                if (toast.IsDisposed || toast.IsClosing)
+                    continue;
+
+                int targetTop = bottomEdge - toast.Height;
+                toast.SetTargetTop(targetTop);
+                bottomEdge = targetTop - ToastSpacing;
             }
         }
 

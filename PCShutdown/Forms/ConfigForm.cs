@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using System;
 using System.Drawing;
 using System.IO;
@@ -47,7 +47,7 @@ namespace PCShutdown.Forms
             mqttBaseTopic.Text = Cfg.MQTT.BaseTopic;
             mqttUseTLS.Checked = Cfg.MQTT.UseTLS;
             homedEnabled.Checked = Cfg.MQTT.HOMEd.Discovery;
-            homedInstance.Text = Cfg.MQTT.HOMEd.Instance;
+            homedInstance.Text = Cfg.MQTT.HOMEd.Instance ?? "";
             LoadLanguages();
             Language.SelectedItem = LoadedLanguages.Find(x => x.Value.Equals(Cfg.Language));
             if (WorkDirPath.Text == "")
@@ -111,6 +111,8 @@ namespace PCShutdown.Forms
             mqttPasswordLabel.Text = S.MQTTPassword;
             mqttBaseTopicLabel.Text = S.MQTTBaseTopic;
             mqttUseTLS.Text = S.MQTTUseTLS;
+            homedEnabled.Text = S.HOMEdDiscovery;
+            label4.Text = S.HOMEdInstance;
 
         }
         private void ConfigForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -231,7 +233,7 @@ namespace PCShutdown.Forms
                 S.LanguageLabel, lang.Text, // {5} {6}
                 S.WorkingPath, WorkDirPath.Text, // {7} {8}
                 S.DarkTheme, darkTheme.Checked ? S.Yes : S.No);
-            ShutdownApp.ShowToast(S.SettingsSaved, text);
+            ShutdownApp.ShowToast(text, S.SettingsSaved);
 
             if (need_restart)
             {
@@ -331,6 +333,13 @@ namespace PCShutdown.Forms
             mqttPassword.Enabled = enabled;
             mqttBaseTopic.Enabled = enabled;
             mqttUseTLS.Enabled = enabled;
+            homedEnabled.Enabled = enabled;
+            homedInstance.Enabled = enabled && homedEnabled.Checked;
+        }
+
+        private void homedEnabled_CheckedChanged(object sender, EventArgs e)
+        {
+            homedInstance.Enabled = mqttEnabled.Checked && homedEnabled.Checked;
         }
 
         private void mqttPort_KeyPress(object sender, KeyPressEventArgs e)

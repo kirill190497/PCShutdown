@@ -1,4 +1,4 @@
-﻿using PCShutdown.Classes;
+using PCShutdown.Classes;
 using PCShutdown.Classes.TelegramBot;
 using System;
 using System.Buffers.Text;
@@ -135,13 +135,16 @@ internal static partial class ServerHelpers
 
 
     public const int KEYEVENTF_EXTENTEDKEY = 1;
-    public const int KEYEVENTF_KEYUP = 0;
+    public const int KEYEVENTF_KEYUP = 2;
     public const int VK_MEDIA_NEXT_TRACK = 0xB0;
     public const int VK_MEDIA_PLAY_PAUSE = 0xB3;
     public const int VK_MEDIA_PREV_TRACK = 0xB1;
     public static void MediaKeyEmulate(Keys key)
     {
-        keybd_event((byte)key, 0, KEYEVENTF_EXTENTEDKEY, IntPtr.Zero);    // Play/Pause
+        // Media keys are a press/release pair. Sending only KEYDOWN left the key
+        // logically pressed in Windows after a remote/HOMEd command.
+        keybd_event((byte)key, 0, KEYEVENTF_EXTENTEDKEY, IntPtr.Zero);
+        keybd_event((byte)key, 0, KEYEVENTF_EXTENTEDKEY | KEYEVENTF_KEYUP, IntPtr.Zero);
 
         //keybd_event(VK_MEDIA_PREV_TRACK, 0, KEYEVENTF_EXTENTEDKEY, IntPtr.Zero);  // PrevTrack
         //keybd_event(VK_MEDIA_NEXT_TRACK, 0, KEYEVENTF_EXTENTEDKEY, IntPtr.Zero);  // NextTrack

@@ -19,12 +19,17 @@ namespace PCShutdown.Forms
         private int _state = 0; // 0: slide-in, 1: show, 2: slide-out
         
         public DateTime CreatedAt { get; } = DateTime.Now;
+        public string NotificationTitle { get; }
+        public string NotificationText { get; }
+        public bool IsClosing => _state == 2;
 
         [DllImport("Gdi32.dll", EntryPoint = "CreateRoundRectRgn")]
         private static extern IntPtr CreateRoundRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
 
         public ToastForm(string title, string text = "", Image icon = null, bool? forceDark = null)
         {
+            NotificationTitle = title ?? string.Empty;
+            NotificationText = text ?? string.Empty;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
@@ -50,16 +55,16 @@ namespace PCShutdown.Forms
             _titleLabel.Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 9.5f, FontStyle.Bold);
             _titleLabel.ForeColor = colors.TextActive;
             _titleLabel.BackColor = BackColor;
-            _titleLabel.Text = title ?? string.Empty;
-            _titleLabel.Visible = !string.IsNullOrWhiteSpace(title);
+            _titleLabel.Text = NotificationTitle;
+            _titleLabel.Visible = !string.IsNullOrWhiteSpace(NotificationTitle);
 
             _textLabel.AutoSize = true;
             _textLabel.MaximumSize = new Size(Width - Padding.Left - Padding.Right, 0);
             _textLabel.Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 9f, FontStyle.Regular);
             _textLabel.ForeColor = colors.TextInactive;
             _textLabel.BackColor = BackColor;
-            _textLabel.Text = text ?? string.Empty;
-            _textLabel.Visible = true; // !string.IsNullOrWhiteSpace(text);
+            _textLabel.Text = NotificationText;
+            _textLabel.Visible = !string.IsNullOrWhiteSpace(NotificationText);
 
             _closeButton.Text = "×";
             _closeButton.Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 12f, FontStyle.Bold);
@@ -69,7 +74,7 @@ namespace PCShutdown.Forms
             _closeButton.BackColor = BackColor;
             _closeButton.ForeColor = colors.TextInactive;
             _closeButton.Cursor = Cursors.Hand;
-            _closeButton.Click += (s, e) => { _state = 2; };
+            _closeButton.Click += (s, e) => BeginClose();
 
             _iconBox.SizeMode = PictureBoxSizeMode.StretchImage;
             _iconBox.Width = 28;
@@ -160,7 +165,7 @@ namespace PCShutdown.Forms
             }
 
             _lifeTimer.Interval = 2500;
-            _lifeTimer.Tick += (s, e) => { _state = 2; };
+            _lifeTimer.Tick += (s, e) => BeginClose();
 
             _animTimer.Interval = 15;
             _animTimer.Tick += Animate;
@@ -173,6 +178,46 @@ namespace PCShutdown.Forms
                 try { Region = Region.FromHrgn(CreateRoundRectRgn(0, 0, Width, Height, 12, 12)); } catch { }
             };
             Deactivate += (s, e) => { /* keep on top */ TopMost = true; Activate(); };
+        }
+
+        public bool Matches(string title, string text)
+        {
+            return string.Equals(NotificationTitle, title, StringComparison.Ordinal) &&
+                   string.Equals(NotificationText, text, StringComparison.Ordinal);
+        }
+
+        public bool TryRefreshLifetime()
+        {
+            if (IsDisposed || _state == 2)
+                return false;
+
+            if (_state == 1)
+            {
+                _lifeTimer.Stop();
+                _lifeTimer.Start();
+            }
+            return true;
+        }
+
+        public void SetTargetTop(int targetTop)
+        {
+            if (IsDisposed || _state == 2)
+                return;
+
+            _targetTop = targetTop;
+            if (_state == 1 && !_animTimer.Enabled)
+                _animTimer.Start();
+        }
+
+        private void BeginClose()
+        {
+            if (IsDisposed || _state == 2)
+                return;
+
+            _state = 2;
+            _lifeTimer.Stop();
+            if (!_animTimer.Enabled)
+                _animTimer.Start();
         }
 
         private void BeginShow()
@@ -197,15 +242,47 @@ namespace PCShutdown.Forms
         {
             if (_state == 0)
             {
-                // slide in
-                Top -= Math.Max(1, (Top - _targetTop) / 5);
+                // Move towards the slot assigned by ToastManager. The target can change
+                // while a new toast is being added or another toast is closing.
+                int distance = _targetTop - Top;
+                int step = Math.Max(1, Math.Abs(distance) / 5);
+                if (Math.Abs(distance) <= step)
+                    Top = _targetTop;
+                else
+                    Top += Math.Sign(distance) * step;
+
                 Opacity = Math.Min(1, Opacity + 0.08);
-                if (Top <= _targetTop)
+                if (Top == _targetTop && Opacity >= 1)
                 {
                     Top = _targetTop;
                     Opacity = 1;
                     _state = 1;
                     _lifeTimer.Start();
+                    _animTimer.Stop();
+                }
+            }
+            else if (_state == 1)
+            {
+                // The stack can shift down when an older toast closes. Move smoothly to
+                // the new slot and stop the animation timer as soon as we have arrived.
+                int distance = _targetTop - Top;
+                if (distance == 0)
+                {
+                    Opacity = 1;
+                    _animTimer.Stop();
+                    return;
+                }
+
+                int step = Math.Max(1, Math.Abs(distance) / 5);
+                if (Math.Abs(distance) <= step)
+                    Top = _targetTop;
+                else
+                    Top += Math.Sign(distance) * step;
+
+                if (Top == _targetTop)
+                {
+                    Opacity = 1;
+                    _animTimer.Stop();
                 }
             }
             else if (_state == 2)
@@ -223,5 +300,4 @@ namespace PCShutdown.Forms
         }
     }
 }
-
 

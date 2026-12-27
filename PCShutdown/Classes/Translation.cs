@@ -1,4 +1,4 @@
-﻿using Microsoft.VisualBasic.Devices;
+using Microsoft.VisualBasic.Devices;
 using Newtonsoft.Json;
 using System;
 using System.Collections;
@@ -158,6 +158,8 @@ namespace PCShutdown.Classes
         public string MQTTPassword { get; set; }
         public string MQTTBaseTopic { get; set; }
         public string MQTTUseTLS { get; set; }
+        public string HOMEdDiscovery { get; set; }
+        public string HOMEdInstance { get; set; }
         
     }
     class Lang

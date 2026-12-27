@@ -1,4 +1,4 @@
-﻿using Microsoft.Toolkit.Uwp.Notifications;
+using Microsoft.Toolkit.Uwp.Notifications;
 
 using PCShutdown.Forms;
 using System;
@@ -164,69 +164,71 @@ namespace PCShutdown.Classes
             Debug.WriteLine("Tray menu setup completed successfully!");
         }
 
-        public static async void ShowToast(string text, string attrib_text = "")
+        /// <summary>
+        /// Shows one in-app notification. The first argument is the message body and the
+        /// second (optional) argument is its title.
+        /// </summary>
+        public static void ShowToast(string text, string title = "")
         {
+            string message = text ?? string.Empty;
+            string heading = title ?? string.Empty;
+
+            // Commands without user-facing text (for example an empty notification or a
+            // media command from HOMEd) must not create an empty toast.
+            if (string.IsNullOrWhiteSpace(message) && string.IsNullOrWhiteSpace(heading))
+                return;
+
             try
             {
-                // Determine which parameter is the title and which is the body.
-                // Some call sites historically pass (text, attrib) and others (attrib, text).
-                // Heuristic: if one parameter contains newlines or is significantly longer,
-                // treat it as the body.
-                string titleCandidate = attrib_text ?? string.Empty;
-                string bodyCandidate = text ?? string.Empty;
-
-                bool attribLooksLikeBody = false;
-                if (!string.IsNullOrWhiteSpace(attrib_text))
+                if (GlobalForm != null && !GlobalForm.IsDisposed && GlobalForm.IsHandleCreated)
                 {
-                    if (attrib_text.Contains("\n") || attrib_text.Length > 80)
-                        attribLooksLikeBody = true;
-                    else if (!string.IsNullOrWhiteSpace(text) && attrib_text.Length > text.Length + 20)
-                        attribLooksLikeBody = true;
-                }
-
-                if (attribLooksLikeBody)
-                {
-                    // swap
-                    titleCandidate = text ?? string.Empty;
-                    bodyCandidate = attrib_text ?? string.Empty;
-                }
-
-                Image icon = ResolveToastIcon(titleCandidate, bodyCandidate);
-                Debug.WriteLine($"ShowToast -> title:'{titleCandidate}' body:'{bodyCandidate}'");
-                if (GlobalForm != null && !GlobalForm.IsDisposed)
-                {
-                    GlobalForm.BeginInvoke((MethodInvoker)delegate
+                    void ShowOnUiThread()
                     {
+                        if (GlobalForm == null || GlobalForm.IsDisposed)
+                            return;
+
                         try
                         {
-                            ToastManager.ShowToast(titleCandidate, bodyCandidate, icon, Program.Cfg.DarkMode);
+                            Image icon = ResolveToastIcon(heading, message);
+                            Debug.WriteLine($"ShowToast -> title:'{heading}' body:'{message}'");
+                            ToastManager.ShowToast(heading, message, icon, Program.Cfg.DarkMode);
                         }
                         catch (Exception ex)
                         {
                             Debug.WriteLine($"Failed to show custom toast: {ex.Message}");
                         }
-                    });
+                    }
+
+                    // Resolve the icon and create the form on the UI thread. MQTT callbacks
+                    // and the task watchdog call ShowToast from worker threads.
+                    if (GlobalForm.InvokeRequired)
+                        GlobalForm.BeginInvoke((Action)ShowOnUiThread);
+                    else
+                        ShowOnUiThread();
                     return;
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Failed to create custom toast: {ex.Message}");
+                Debug.WriteLine($"Failed to dispatch custom toast: {ex.Message}");
             }
 
-            // Fallback to OS toast if custom UI not available
-            await Task.Run(() => {
-                try
-                {
-                    var toast = new ToastContentBuilder();
-                    toast.AddText("PCShutdown");
-                    if (!string.IsNullOrWhiteSpace(attrib_text)) toast.AddText(attrib_text);
-                    if (!string.IsNullOrWhiteSpace(text)) toast.AddText(text);
-                    toast.SetToastDuration(ToastDuration.Short);
-                    toast.Show();
-                }
-                catch { }
-            });
+            // Fallback to an OS toast only when the application window cannot accept the
+            // notification. The custom toast path never falls through to this branch, so
+            // one notification can never be shown by both implementations.
+            try
+            {
+                var toast = new ToastContentBuilder();
+                toast.AddText("PCShutdown");
+                if (!string.IsNullOrWhiteSpace(heading)) toast.AddText(heading);
+                if (!string.IsNullOrWhiteSpace(message)) toast.AddText(message);
+                toast.SetToastDuration(ToastDuration.Short);
+                toast.Show();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to show OS toast: {ex.Message}");
+            }
         }
 
         private static Image ResolveToastIcon(string attrib, string text)
@@ -377,7 +379,7 @@ namespace PCShutdown.Classes
            Forms.ShowForm(typeof(ConfigForm));
         }
 
-        private async void OnMqttMessageReceived(object sender, string command)
+        private void OnMqttMessageReceived(object sender, string command)
         {
             try
             {
@@ -392,7 +394,7 @@ namespace PCShutdown.Classes
                     var volumeStr = command["VolumeSet:".Length..];
                     if (int.TryParse(volumeStr, out int volume))
                     {
-                        AudioManager.SetMasterVolume(volume);
+                        AudioManager.SetMasterVolume(Math.Clamp(volume, 0, 100));
                         //ShowToast($"Volume set to {volume}%", "Volume");
                     }
                     return;
@@ -425,12 +427,18 @@ namespace PCShutdown.Classes
                 // Parse other commands
                     var taskType = command switch
                 {
+                    "Shutdown" => ShutdownTask.TaskType.ShutdownPC,
                     "ShutdownPC" => ShutdownTask.TaskType.ShutdownPC,
+                    "Reboot" => ShutdownTask.TaskType.RebootPC,
                     "RebootPC" => ShutdownTask.TaskType.RebootPC,
                     "Sleep" => ShutdownTask.TaskType.Sleep,
-                    //"Lock" => ShutdownTask.TaskType.Lock,
+                    "Hibernate" or "Hibernaiton" => ShutdownTask.TaskType.Hibernaiton,
+                    "Lock" => ShutdownTask.TaskType.Lock,
                     "Unlock" => ShutdownTask.TaskType.Unlock,
+                    "Notification" => ShutdownTask.TaskType.Notification,
                     "VolumeMute" => ShutdownTask.TaskType.VolumeMute,
+                    "VolumeUp" => ShutdownTask.TaskType.VolumeUp,
+                    "VolumeDown" => ShutdownTask.TaskType.VolumeDown,
                     "MediaPause" => ShutdownTask.TaskType.MediaPause,
                     "MediaNext" => ShutdownTask.TaskType.MediaNext,
                     "MediaPrev" => ShutdownTask.TaskType.MediaPrev,
@@ -443,8 +451,10 @@ namespace PCShutdown.Classes
 
                 if (taskType != ShutdownTask.TaskType.None)
                 {
+                    // ExecCommand shows the single result notification. Showing an
+                    // additional acknowledgement here produced two overlapping toasts
+                    // for every HOMEd action (and an empty one for media actions).
                     Server.AddTask(taskType, DateTime.Now);
-                    ShowToast($"MQTT Command executed: {command}", "MQTT");
                 }
             }
             catch (Exception ex)

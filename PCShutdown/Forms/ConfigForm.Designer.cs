@@ -1,4 +1,4 @@
-﻿
+
 namespace PCShutdown.Forms
 {
     partial class ConfigForm
@@ -410,6 +410,7 @@ namespace PCShutdown.Forms
             mqttEnabled.Size = new System.Drawing.Size(166, 24);
             mqttEnabled.TabIndex = 0;
             mqttEnabled.Text = "enable";
+            mqttEnabled.CheckedChanged += mqttEnabled_CheckedChanged;
             // 
             // mqttGroup
             // 
@@ -460,6 +461,7 @@ namespace PCShutdown.Forms
             homedEnabled.TabIndex = 1;
             homedEnabled.Text = "homed discovery";
             homedEnabled.UseVisualStyleBackColor = true;
+            homedEnabled.CheckedChanged += homedEnabled_CheckedChanged;
             // 
             // mqttPasswordLabel
             // 

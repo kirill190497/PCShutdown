@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -28,7 +28,8 @@ namespace PCShutdown.Classes
     }
     public class HOMEdConfig
     {
-        public string Instance { get; set; }
+        public string Prefix { get; set; } = "homed";
+        public string Instance { get; set; } = "";
         public bool Discovery { get; set; }
     }
 
@@ -77,6 +78,24 @@ namespace PCShutdown.Classes
             try
             {
                 var file = File.ReadAllText(ConfigPath);
+                try
+                {
+                    // Older configs did not contain Prefix. Add the documented default
+                    // before schema validation so an upgrade does not reset HOMEd settings.
+                    var root = JObject.Parse(file);
+                    if (root["MQTT"] is JObject mqtt && mqtt["HOMEd"] is JObject homed)
+                    {
+                        if (homed["Prefix"] == null)
+                            homed["Prefix"] = "homed";
+                        if (homed["Instance"] == null)
+                            homed["Instance"] = "";
+                    }
+                    file = root.ToString(Formatting.None);
+                }
+                catch (JsonException)
+                {
+                    // Let the validating reader below report malformed JSON.
+                }
                 JsonTextReader reader = new JsonTextReader(new StringReader(file));
 
                 JSchemaValidatingReader validatingReader = new JSchemaValidatingReader(reader);
@@ -149,8 +168,9 @@ namespace PCShutdown.Classes
                             Password = "",
                             BaseTopic = "pcshutdown",
                             UseTLS = false,
-                            HOMEd =
+                            HOMEd = new HOMEdConfig
                             {
+                                Prefix = "homed",
                                 Discovery = false,
                                 Instance = ""
                             }
@@ -160,7 +180,7 @@ namespace PCShutdown.Classes
                     }
                     if (err.Contains("object: HOMEd"))
                     {
-                        cfg.MQTT.HOMEd = new HOMEdConfig { Discovery = false, Instance = ""};
+                        cfg.MQTT.HOMEd = new HOMEdConfig { Prefix = "homed", Discovery = false, Instance = ""};
                         cfg.Save();
                         Program.Restart();
                     }
@@ -170,6 +190,15 @@ namespace PCShutdown.Classes
                     MessageBox.Show(message, "Config error!");
                     Environment.Exit(1);
                 }
+            }
+            if (cfg == null)
+                cfg = new Config();
+            if (cfg.MQTT != null)
+            {
+                cfg.MQTT.HOMEd ??= new HOMEdConfig();
+                if (string.IsNullOrWhiteSpace(cfg.MQTT.HOMEd.Prefix))
+                    cfg.MQTT.HOMEd.Prefix = "homed";
+                cfg.MQTT.HOMEd.Instance ??= "";
             }
             return cfg;
         }
@@ -226,7 +255,13 @@ namespace PCShutdown.Classes
                     Username = "",
                     Password = "",
                     BaseTopic = "pcshutdown",
-                    UseTLS = false
+                    UseTLS = false,
+                    HOMEd = new HOMEdConfig
+                    {
+                        Prefix = "homed",
+                        Discovery = false,
+                        Instance = ""
+                    }
                 });
                 //obj["AlexStar"]["TVInputs"] = JToken.FromObject(d);
 

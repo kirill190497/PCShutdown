@@ -134,6 +134,8 @@
     "MQTTUsername": "MQTT Username",
     "MQTTPassword": "MQTT Password",
     "MQTTBaseTopic": "Base Topic",
-    "MQTTUseTLS": "Use TLS"
+    "MQTTUseTLS": "Use TLS",
+    "HOMEdDiscovery": "Add to HOMEd Custom",
+    "HOMEdInstance": "Instance (empty = main)"
   }
 }

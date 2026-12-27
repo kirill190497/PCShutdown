@@ -1,4 +1,4 @@
-﻿using GlobExpressions;
+using GlobExpressions;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -41,7 +41,7 @@ namespace Updater
             if (!File.Exists(Path.Combine(dir, zip_file)))
             {
                 var url = @"https://api.github.com/repos/kirill190497/PCShutdown/releases/latest";
-                var remote = Request.GetJSON(url);
+                var remote = Request.GetJSON(url).GetAwaiter().GetResult();
                 long size = Convert.ToInt64(remote["assets"][0]["size"]);
                 var file_url = remote["assets"][0]["browser_download_url"].ToString();
                 var file_dest = Path.Combine(dir, file_url.Split("/")[^1]);

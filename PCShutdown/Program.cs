@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Principal;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using WindowsFirewallHelper;
 using WinHttpServerApi;
@@ -198,6 +199,17 @@ namespace PCShutdown
                 app.Start();
                
                 Application.Run();
+
+                // Publish the retained offline status and close the MQTT connection
+                // cleanly. A graceful disconnect does not cause the broker to send LWT.
+                try
+                {
+                    Task.Run(() => ShutdownApp.StopMqttAsync()).Wait(TimeSpan.FromSeconds(8));
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"MQTT shutdown error: {ex.Message}");
+                }
             }
         }
 
@@ -210,6 +222,7 @@ namespace PCShutdown
 
             var json = JsonConvert.SerializeObject(exception, Formatting.Indented);
             Messenger.MessageBox(json);
+            System.IO.File.WriteAllText(Path.Combine(Application.ExecutablePath, "error.log"), json);
 
             //File.AppendAllText(Path.Combine(Cfg.WorkPath, @"crash.log"), json + Environment.NewLine);
 
