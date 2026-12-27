@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
@@ -17,18 +17,19 @@ namespace PCShutdown.Classes
         {
             try
             {
-                var h = new HttpClient();
-                
-                var r = new HttpRequestMessage(HttpMethod.Get, $"{Url}?{Data}");
+                using var h = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+
+                using var r = new HttpRequestMessage(HttpMethod.Get, string.IsNullOrWhiteSpace(Data) ? Url : $"{Url}?{Data}");
                 r.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
                 r.Headers.UserAgent.Add(new ProductInfoHeaderValue(new ProductHeaderValue("pcshutdown")));
                 r.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-                return await h.SendAsync(r).Result.Content.ReadAsStringAsync();
+                using var response = await h.SendAsync(r).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
-                
                 return ex.Message;
             }
 

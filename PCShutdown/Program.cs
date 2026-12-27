@@ -107,52 +107,96 @@ namespace PCShutdown
         static void CheckUpdates()
         {
             var url = @"https://api.github.com/repos/kirill190497/PCShutdown/releases/latest";
-            var remote = JObject.Parse("{}");
-            var remoteVersion = new Version();
             try
             {
-                remote = Request.GetJSON(url);
-                if (remote["tag_name"] != null)
-                {
-                    remoteVersion = new Version(remote["tag_name"].ToString());
+                if (!TryParseVersion(Application.ProductVersion, out Version localVersion))
+                    return;
 
+                JObject remote = Request.GetJSON(url);
+                if (remote["draft"]?.Value<bool>() == true || remote["prerelease"]?.Value<bool>() == true)
+                    return;
+                if (!TryParseVersion(remote["tag_name"]?.ToString(), out Version remoteVersion) ||
+                    localVersion.CompareTo(remoteVersion) >= 0)
+                    return;
+
+                JArray assets = remote["assets"] as JArray;
+                bool hasUpdatePackage = assets?.Any(a =>
+                    string.Equals(a["name"]?.ToString(), "PCShutdown.zip", StringComparison.OrdinalIgnoreCase)) == true;
+                if (!hasUpdatePackage)
+                {
+                    Debug.WriteLine($"Update {remoteVersion} has no PCShutdown.zip asset.");
+                    return;
+                }
+
+                string changelog = remote["body"]?.ToString() ?? string.Empty;
+                string message = "New update available! Download now?\nChangelog:\n" + changelog;
+                DialogResult res = Cfg.DarkMode
+                    ? Messenger.MessageBox(message, "PCShutdown: Update available", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+                    : MessageBox.Show(message, "PCShutdown: Update available", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+
+                if (res != DialogResult.Yes)
+                    return;
+
+                string installDir = Path.GetFullPath(Path.GetDirectoryName(Application.ExecutablePath) ?? AppContext.BaseDirectory);
+                string updater = Path.Combine(installDir, "Updater.exe");
+                if (!System.IO.File.Exists(updater))
+                {
+                    MessageBox.Show("Updater.exe was not found in the application folder.", "PCShutdown: Update error",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                try
+                {
+                    var startInfo = new ProcessStartInfo
+                    {
+                        FileName = updater,
+                        WorkingDirectory = installDir,
+                        UseShellExecute = false
+                    };
+                    // The directory is intentionally the first argument: Updater 1.0.1
+                    // only understands "<directory> --force", so a partial manual update
+                    // (new PCShutdown.exe + old Updater.exe) still works.
+                    startInfo.ArgumentList.Add(installDir);
+                    startInfo.ArgumentList.Add("--force");
+                    startInfo.ArgumentList.Add("--pid");
+                    startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
+
+                    Process updaterProcess = Process.Start(startInfo);
+                    if (updaterProcess == null)
+                        throw new InvalidOperationException("The updater process was not started.");
+                    updaterProcess.Dispose();
+
+                    // The updater waits for this process before replacing PCShutdown.exe.
+                    Environment.Exit(0);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Could not start Updater.exe:\n" + ex.Message, "PCShutdown: Update error",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
-           
-            catch 
+            catch (Exception ex)
             {
-                remoteVersion = new Version(Application.ProductVersion.Split("+")[0]);
+                // An unavailable GitHub API, rate limit or offline PC must not prevent startup.
+                Debug.WriteLine($"Update check failed: {ex.Message}");
             }
+        }
 
-            var localVersion = new Version(Application.ProductVersion.Split("+")[0]);
-           
-           
+        private static bool TryParseVersion(string value, out Version version)
+        {
+            version = new Version(0, 0, 0, 0);
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
 
-            // {major}.{minor}.{patch}
-            // 1.1.0 - 1.0.2
+            string normalized = value.Trim();
+            if (normalized.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+                normalized = normalized[1..];
+            int metadata = normalized.IndexOf('+');
+            if (metadata >= 0)
+                normalized = normalized[..metadata];
 
-            
-
-
-            if (localVersion.CompareTo(remoteVersion) < 0)
-            {
-                DialogResult res;
-                if (Cfg.DarkMode)
-                {
-                    res = Messenger.MessageBox("New update available! Download now?\nChangelog:\n" + remote["body"], "PCShutdown: Update available", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                }
-                else
-                {
-                    res = MessageBox.Show("New update available! Download now?\nChangelog:\n" + remote["body"], "PCShutdown: Update available", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                }
-                 
-                if (res == DialogResult.Yes)
-                {
-                    
-                    Process.Start(Path.Combine(Cfg.WorkPath, "Updater.exe"), Cfg.WorkPath + " --force");
-                }
-            }
-
+            return Version.TryParse(normalized, out version);
         }
 
         public static void Restart(bool asAdmin = false)

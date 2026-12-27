@@ -265,7 +265,7 @@ namespace PCShutdown.Classes
                 });
                 //obj["AlexStar"]["TVInputs"] = JToken.FromObject(d);
 
-                File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), "config.json"), obj.ToString());
+                File.WriteAllText(ConfigPath, obj.ToString());
             }
             return CheckConfig();
             
