@@ -388,6 +388,19 @@ namespace PCShutdown.Classes
                 if (string.IsNullOrEmpty(command))
                     return;
 
+                if (command.StartsWith("RunApp:", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        AppLauncher.Launch(command["RunApp:".Length..]);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"MQTT App Launch Error: {ex.Message}");
+                    }
+                    return;
+                }
+
                 // Parse volume commands
                 if (command.StartsWith("VolumeSet:"))
                 {
@@ -412,16 +425,11 @@ namespace PCShutdown.Classes
                 }
                 if (command.StartsWith("Lock:"))
                 {
-                    var pinStr = command["Lock:".Length..];
-
-                    if (int.TryParse(pinStr, out int pin))
-                    {
-                        Server.AddTask(ShutdownTask.TaskType.Lock, DateTime.Now, pin.ToString());;
-                    }
-                    else
-                    {
-                        Server.AddTask(ShutdownTask.TaskType.Lock, DateTime.Now, Cfg.UnlockPin);
-                    }
+                    var pinStr = command["Lock:".Length..].Trim();
+                    Server.AddTask(
+                        ShutdownTask.TaskType.Lock,
+                        DateTime.Now,
+                        ScreenLockPinPolicy.IsValidPin(pinStr) ? pinStr : Cfg.UnlockPin);
                     return;
                 }
                 // Parse other commands

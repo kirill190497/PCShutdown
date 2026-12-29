@@ -1,231 +1,291 @@
-﻿<div class="container panel">
-  <div class="row g-4">
-    <div class="col-12 col-lg-6">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h5 class="card-title mb-3">{{strings.Action}}</h5>
-          <div class="mb-3">
-            <select class="form-select form-select-lg" id="action">
-              <option value="shutdown">{{strings.ShutdownPC}}</option>
-              <option value="reboot">{{strings.RebootPC}}</option>
-              <option selected value="lock">{{strings.LockScreen}}</option>
-              <option value="sleep">{{strings.Sleep}}</option>
-              <option value="hibernate">{{strings.Hibernation}}</option>
-              <option value="notification">{{strings.Notification}}</option>
-            </select>
-          </div>
-          <div class="mb-3">
-            <label class="form-label" for="message">{{strings.Message}}</label>
-            <textarea class="form-control" id="message" rows="3"></textarea>
-          </div>
-          <div class="mb-4">
-            <label class="form-label" for="date">{{strings.ExecTime}}</label>
-            <input class="form-control" id="date" type="datetime-local">
-          </div>
-          <div class="d-flex gap-2">
-            <button type="button" id="send"  class="btn btn-success btn-tile flex-fill">{{strings.SendButton}}</button>
-            <button type="button" id="cancel"  class="btn btn-warning btn-tile flex-fill">{{strings.CancelTasks}}</button>
+<div id="dashboard" class="app-shell">
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark"><i class="bi bi-power" aria-hidden="true"></i></div>
+      <div class="brand-copy">
+        <div class="brand-name">PCShutdown</div>
+        <div class="brand-tagline">{{strings.ControlCenterSubtitle}}</div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div id="connectionBadge" class="status-pill" data-state="connecting" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="connectionLabel">{{strings.Connecting}}</span>
+      </div>
+      <button type="button" id="themeToggle" class="icon-button" aria-label="{{strings.ToggleTheme}}" title="{{strings.ToggleTheme}}">
+        <i id="themeIcon" class="bi bi-sun-fill" aria-hidden="true"></i>
+      </button>
+      <button type="button" id="cancelTasks" class="btn btn-soft-danger cancel-button"
+              data-pc-action="cancel" data-label="{{strings.CancelTasks}}" data-success-text="{{strings.TasksCanceled}}">
+        <i class="bi bi-x-octagon-fill" aria-hidden="true"></i>
+        <span>{{strings.CancelTasks}}</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="schedule-panel surface-card" aria-labelledby="scheduleTitle">
+    <div class="schedule-head">
+      <div class="schedule-title-wrap">
+        <span class="card-icon card-icon-sky"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+        <div>
+          <h2 class="section-title" id="scheduleTitle">{{strings.ScheduleTitle}}</h2>
+          <p class="section-copy">{{strings.ScheduleHint}}</p>
+        </div>
+      </div>
+      <div class="schedule-summary" id="scheduleSummary">
+        <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+        <span id="scheduleSummaryText">{{strings.RunNowHint}}</span>
+      </div>
+    </div>
+
+    <div class="schedule-options" role="radiogroup" aria-labelledby="scheduleTitle">
+      <input class="btn-check" type="radio" name="runMode" id="runModeNow" value="now" autocomplete="off" checked>
+      <label class="schedule-chip" for="runModeNow"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i><span>{{strings.RunNow}}</span></label>
+
+      <input class="btn-check" type="radio" name="runMode" id="runMode15" value="15" autocomplete="off">
+      <label class="schedule-chip" for="runMode15">{{strings.In15Minutes}}</label>
+
+      <input class="btn-check" type="radio" name="runMode" id="runMode30" value="30" autocomplete="off">
+      <label class="schedule-chip" for="runMode30">{{strings.In30Minutes}}</label>
+
+      <input class="btn-check" type="radio" name="runMode" id="runMode60" value="60" autocomplete="off">
+      <label class="schedule-chip" for="runMode60">{{strings.In1Hour}}</label>
+
+      <input class="btn-check" type="radio" name="runMode" id="runModeCustom" value="custom" autocomplete="off">
+      <label class="schedule-chip" for="runModeCustom"><i class="bi bi-calendar-event" aria-hidden="true"></i><span>{{strings.CustomTime}}</span></label>
+    </div>
+
+    <div class="custom-time d-none" id="customTimeWrap">
+      <label class="form-label" for="runAt">{{strings.ExecTime}}</label>
+      <input class="form-control" id="runAt" type="datetime-local">
+    </div>
+
+    <p class="schedule-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{strings.ScheduleNote}}</span></p>
+  </section>
+
+  <main class="dashboard-grid">
+    <section class="control-card power-card" aria-labelledby="powerTitle">
+      <div class="card-head">
+        <span class="card-icon card-icon-power"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i></span>
+        <div>
+          <h2 class="card-title" id="powerTitle">{{strings.PowerManagement}}</h2>
+          <p class="card-copy">{{strings.PowerDescription}}</p>
+        </div>
+      </div>
+
+      <div class="power-grid">
+        <button type="button" class="power-button power-danger" data-pc-action="shutdown"
+                data-label="{{strings.ShutdownPC}}" data-confirm="true" data-tone="danger">
+          <span class="power-icon"><i class="bi bi-power" aria-hidden="true"></i></span>
+          <span class="power-label">{{strings.ShutdownPC}}</span>
+        </button>
+        <button type="button" class="power-button power-restart" data-pc-action="reboot"
+                data-label="{{strings.RebootPC}}" data-confirm="true" data-tone="warning">
+          <span class="power-icon"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></span>
+          <span class="power-label">{{strings.RebootPC}}</span>
+        </button>
+        <button type="button" class="power-button power-sleep" data-pc-action="sleep"
+                data-label="{{strings.Sleep}}" data-confirm="true" data-tone="primary">
+          <span class="power-icon"><i class="bi bi-moon-stars-fill" aria-hidden="true"></i></span>
+          <span class="power-label">{{strings.Sleep}}</span>
+        </button>
+        <button type="button" class="power-button power-hibernate" data-pc-action="hibernate"
+                data-label="{{strings.Hibernation}}" data-confirm="true" data-tone="primary">
+          <span class="power-icon"><i class="bi bi-snow" aria-hidden="true"></i></span>
+          <span class="power-label">{{strings.Hibernation}}</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="control-card media-card" aria-labelledby="mediaTitleHeading">
+      <div class="card-head">
+        <span class="card-icon card-icon-media"><i class="bi bi-music-note-beamed" aria-hidden="true"></i></span>
+        <div>
+          <h2 class="card-title" id="mediaTitleHeading">{{strings.Media}}</h2>
+          <p class="card-copy" id="mediaStateText">{{strings.NothingPlaying}}</p>
+        </div>
+      </div>
+
+      <div class="now-playing">
+        <div class="media-cover">
+          <img id="mediaCover" class="media-cover-img d-none" alt="">
+          <div id="mediaPlaceholder" class="media-cover-ph"><i class="bi bi-music-note-beamed" aria-hidden="true"></i></div>
+        </div>
+        <div class="media-meta">
+          <div id="mediaTitle" class="media-title">{{strings.NothingPlaying}}</div>
+          <div id="mediaArtist" class="media-artist"></div>
+        </div>
+      </div>
+
+      <div class="transport" role="group" aria-label="{{strings.Media}}">
+        <button type="button" id="mediaPrev" class="transport-button" data-media-action="media_prev"
+                data-label="{{strings.ToastPrev}}" data-failure="{{strings.MediaPrevFailed}}" title="{{strings.Previous}}" aria-label="{{strings.Previous}}">
+          <i class="bi bi-skip-start-fill" aria-hidden="true"></i>
+        </button>
+        <button type="button" id="mediaPause" class="transport-button transport-primary" data-media-action="media_pause"
+                data-label="{{strings.ToastPlayPause}}" data-failure="{{strings.MediaPauseFailed}}" title="{{strings.PlayPause}}" aria-label="{{strings.PlayPause}}">
+          <i id="mediaPauseIcon" class="bi bi-play-fill" aria-hidden="true"></i>
+        </button>
+        <button type="button" id="mediaNext" class="transport-button" data-media-action="media_next"
+                data-label="{{strings.ToastNext}}" data-failure="{{strings.MediaNextFailed}}" title="{{strings.Next}}" aria-label="{{strings.Next}}">
+          <i class="bi bi-skip-end-fill" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="volume-panel">
+        <div class="volume-head">
+          <label for="volumeLevel" class="volume-label">{{strings.Volume}}</label>
+          <output id="labelVolume" for="volumeLevel" class="volume-output">—</output>
+        </div>
+        <div class="volume-row">
+          <button type="button" id="mediaMute" class="volume-mute" title="{{strings.VolumeMute}}" aria-label="{{strings.VolumeMute}}">
+            <i id="mediaMuteIcon" class="bi bi-volume-up-fill" aria-hidden="true"></i>
+          </button>
+          <input type="range" class="form-range volume-range" min="0" max="100" step="1" value="0" id="volumeLevel" aria-label="{{strings.Volume}}">
+          <div class="volume-steps">
+            <button type="button" id="mediaVolumeDown" class="volume-step" data-media-action="media_volume_down"
+                    data-label="{{strings.VolumeDown}}" data-failure="{{strings.ChangeVolumeFailed}}" title="{{strings.VolumeDown}}" aria-label="{{strings.VolumeDown}}">
+              <i class="bi bi-dash-lg" aria-hidden="true"></i>
+            </button>
+            <button type="button" id="mediaVolumeUp" class="volume-step" data-media-action="media_volume_up"
+                    data-label="{{strings.VolumeUp}}" data-failure="{{strings.ChangeVolumeFailed}}" title="{{strings.VolumeUp}}" aria-label="{{strings.VolumeUp}}">
+              <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            </button>
           </div>
         </div>
       </div>
-    </div>
-    <div class="col-12 col-lg-6">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h5 class="card-title mb-3">{{strings.Volume}}</h5>
-          <div class="d-flex align-items-center gap-3 mb-1">
-            <button type="button" id="media_volume_mute" class="btn btn-outline-danger btn-icon" title="Mute">
-              <i class="fa-solid fa-volume-xmark"></i>
-            </button>
-            <div class="volume-display"><span id="label_volume">0</span></div>
-          </div>
-          <input type="range" class="form-range" min="0" max="100" id="volume_level" value="">
-          <div class="d-flex justify-content-between mt-2"><small>0</small><small>100</small></div>
-          <hr>
-          <h6 class="mb-3">{{strings.Media}}</h6>
-          <div class="d-flex align-items-center gap-3 mb-3">
-            <div class="media-cover" aria-label="{{strings.Media}}">
-              <img id="media_cover" class="media-cover-img d-none" alt="cover">
-              <div id="media_placeholder" class="media-cover-ph">
-                <i class="fa-solid fa-music"></i>
-              </div>
-            </div>
-            <div class="flex-grow-1">
-              <h5 class="mb-1" id="media_artist"></h5>
-              <h6 class="mb-1 " id="media_title"></h6>
-              <div class="text-muted small" id="media_subtitle"></div>
-            </div>
-          </div>
+    </section>
 
-          <div class="d-flex gap-2">
-            <button type="button" id="media_prev"  class="btn btn-outline-success btn-tile flex-fill" title="{{strings.Previous}}">
-              <i class="fa-solid fa-backward-step"></i>
-            </button>
-            <button type="button" id="media_pause"  class="btn btn-outline-success btn-tile flex-fill" title="{{strings.PlayPause}}">
-              <i class="fa-solid fa-play"></i>
-              <i class="fa-solid fa-pause"></i>
-            </button>
-            <button type="button" id="media_next"  class="btn btn-outline-success btn-tile flex-fill" title="{{strings.Next}}">
-              <i class="fa-solid fa-forward-step"></i>
+    <section class="control-card lock-card" id="lockCard" data-lock-state="unlocked" aria-labelledby="lockTitle">
+      <div class="card-head">
+        <span class="card-icon card-icon-amber"><i class="bi bi-shield-lock-fill" aria-hidden="true"></i></span>
+        <div>
+          <h2 class="card-title" id="lockTitle">{{strings.LockSection}}</h2>
+          <p class="card-copy">{{strings.LockDescription}}</p>
+        </div>
+      </div>
+      <form class="lock-form" id="lockForm" novalidate>
+        <div class="lock-pin-meta">
+          <label class="lock-pin-label" id="lockPinLabel" for="lockPin">{{strings.LockPinLabel}}</label>
+          <span class="lock-state" id="lockState" data-state="unlocked" role="status" aria-live="polite">
+            <span class="lock-state-dot" aria-hidden="true"></span>
+            <span id="lockStateText">{{strings.ScreenUnlocked}}</span>
+          </span>
+        </div>
+        <p class="lock-web-note" id="lockWebNote">
+          <i class="bi bi-globe2" aria-hidden="true"></i>
+          <span>{{strings.WebUnlockHint}}</span>
+        </p>
+        <div class="lock-controls">
+          <div class="lock-pin-field" id="lockPinField">
+            <span class="lock-pin-icon" aria-hidden="true"><i class="bi bi-key-fill"></i></span>
+            <input type="password" class="lock-pin-input" id="lockPin" name="lockPin" inputmode="numeric" pattern="[0-9]{4,12}" minlength="4" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="{{strings.LockPinPlaceholder}}" aria-describedby="lockPinError" disabled>
+            <button type="button" class="lock-pin-toggle" id="lockPinToggle" aria-label="{{strings.ShowPin}}" title="{{strings.ShowPin}}" disabled>
+              <i class="bi bi-eye" id="lockPinToggleIcon" aria-hidden="true"></i>
             </button>
           </div>
+          <button type="submit" class="quick-button lock-submit" id="lockToggleButton" data-lock-action="lock" data-label="{{strings.LockScreen}}" disabled>
+            <span class="quick-icon"><i class="bi bi-lock-fill" id="lockToggleIcon" aria-hidden="true"></i></span>
+            <span class="quick-label" id="lockToggleLabel">{{strings.LockScreen}}</span>
+          </button>
+        </div>
+        <p class="lock-pin-error d-none" id="lockPinError" role="alert"></p>
+      </form>
+    </section>
 
-          
-    </div>
+    <section class="control-card display-card" aria-labelledby="displayTitle">
+      <div class="card-head">
+        <span class="card-icon card-icon-sky"><i class="bi bi-display-fill" aria-hidden="true"></i></span>
+        <div>
+          <h2 class="card-title" id="displayTitle">{{strings.DisplaySection}}</h2>
+          <p class="card-copy">{{strings.DisplayDescription}}</p>
+        </div>
+      </div>
+      <div class="quick-grid">
+        <button type="button" class="quick-button quick-neutral" data-pc-action="screenoff" data-label="{{strings.TurnOffScreen}}">
+          <span class="quick-icon"><i class="bi bi-display" aria-hidden="true"></i></span>
+          <span class="quick-label">{{strings.TurnOffScreen}}</span>
+        </button>
+        <button type="button" class="quick-button quick-sky" data-pc-action="screenon" data-label="{{strings.TurnOnScreen}}">
+          <span class="quick-icon"><i class="bi bi-brightness-high-fill" aria-hidden="true"></i></span>
+          <span class="quick-label">{{strings.TurnOnScreen}}</span>
+        </button>
+        <button type="button" class="quick-button quick-sky quick-wide" id="screenshotButton" data-label="{{strings.Screenshot}}">
+          <span class="quick-icon"><i class="bi bi-camera-fill" aria-hidden="true"></i></span>
+          <span class="quick-label">{{strings.Screenshot}}</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="control-card notify-card" aria-labelledby="notifyTitle">
+      <div class="card-head">
+        <span class="card-icon card-icon-violet"><i class="bi bi-bell-fill" aria-hidden="true"></i></span>
+        <div>
+          <h2 class="card-title" id="notifyTitle">{{strings.Notification}}</h2>
+          <p class="card-copy">{{strings.Message}}</p>
+        </div>
+      </div>
+      <form id="notificationForm" class="notification-form" novalidate>
+        <label class="visually-hidden" for="notificationMessage">{{strings.Message}}</label>
+        <textarea class="form-control notification-input" id="notificationMessage" rows="3" placeholder="{{strings.NotificationPlaceholder}}"></textarea>
+        <button type="submit" class="btn btn-primary notify-submit" id="sendNotification">
+          <i class="bi bi-send-fill" aria-hidden="true"></i>
+          <span>{{strings.SendNotification}}</span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span class="footer-brand"><i class="bi bi-hdd-network" aria-hidden="true"></i> PCShutdown</span>
+    <span class="footer-note"><i class="bi bi-shield-check" aria-hidden="true"></i> LAN</span>
+  </footer>
+</div>
+
+<!-- Confirmation dialog -->
+<div class="modal fade app-modal" id="confirmModal" tabindex="-1" aria-labelledby="confirmTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content confirm-dialog">
+      <div class="modal-body">
+        <div class="confirm-icon" id="confirmIconWrap"><i id="confirmIcon" class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i></div>
+        <h2 class="confirm-title" id="confirmTitle">{{strings.ConfirmAction}}</h2>
+        <p class="confirm-text" id="confirmMessage">{{strings.ConfirmPowerMessage}}</p>
+        <div class="confirm-time d-none" id="confirmTime"><i class="bi bi-clock" aria-hidden="true"></i><span id="confirmTimeText"></span></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="confirmCancel">{{strings.Cancel}}</button>
+        <button type="button" class="btn btn-danger" id="confirmOk">{{strings.Confirm}}</button>
       </div>
     </div>
   </div>
 </div>
 
-<script src="https://code.jquery.com/jquery-3.6.3.min.js" integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU=" crossorigin="anonymous"></script>
-
-<script>
-  var _state = { muted: false };
-  function readState(){
-    var password = window.currentPassword || '{{password}}';
-    if (!password) {
-      console.log('No password available, skipping readState');
-      return Promise.resolve();
-    }
-    return $.get('/?&password=' + password + '&message=test&value={value}&response=json')
-  .then(function(data){
-  var json = JSON.parse(data);
-  var volume = json.value;
-
-  $("#volume_level").val(volume.volume);
-  _state.muted = !!volume.mute_state;
-  $("#label_volume").text(_state.muted ? '{{strings.Muted}}' : (''+volume.volume));
-  var isPlaying = volume.playback_info.state == "Playing" ? true : false;
-  var hasTitle = !!volume.playback_info.title;
-  var hasArtist = !!volume.playback_info.artist;
-  var hasCover = !!volume.playback_info.cover;
-  if (hasTitle){ $("#media_title").toggle(true).text(volume.playback_info.title); } else { $("#media_title").toggle(false); }
-  if (hasArtist){ $("#media_artist").text(volume.playback_info.artist); } else { $("#media_artist").text('{{strings.NothingPlaying}}'); }
-  $("#media_placeholder").toggle(!hasCover);
-  $("#media_cover").toggleClass('d-none', !hasCover);
-  if (isPlaying || hasTitle || hasArtist)
-  {
-  $("#media_cover").attr('src', 'data:image/png;base64,'+volume.playback_info.cover);
-  }
-  else {
-  $("#media_cover").attr('src', '');
-  }
-
-
-  $("#media_pause i.fa-play").toggle(!isPlaying);
-  $("#media_pause i.fa-pause").toggle(isPlaying);
-  if (volume.mute_state){
-  $("#media_volume_mute").addClass('btn-danger').removeClass('btn-outline-danger');
-  } else {
-  $("#media_volume_mute").addClass('btn-outline-danger').removeClass('btn-danger');
-  }
-
-  });
-  }
-
-  $(document).ready(function(){
-  var tzoffset = (new Date()).getTimezoneOffset() * 60000;
-  var date = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1);
-  var today = date.slice(0, date.lastIndexOf(":"));
-  $("#date").val(today);
-  $("#date").attr('min', today);
-  readState();
-  setInterval(readState, 1000);
-  });
-
-  $("#cancel").on("click", function(){
-  var password = window.currentPassword || '{{password}}';
-  if (!password) {
-  showToast('{{strings.PleaseEnterPassword}}', 'error');
-  return;
-  }
-  $.get('/?action=cancel&password=' + password)
-      .done(function(){ showToast('{{strings.TasksCanceled}}', 'success'); })
-      .fail(function(){ showToast('{{strings.CancelFailed}}', 'error'); });
-  });
-
-  $("#media_pause").on("click", function(){
-    var password = window.currentPassword || '{{password}}';
-    if (!password) {
-      showToast('{{strings.PleaseEnterPassword}}', 'error');
-      return;
-    }
-    $.get('/?action=media_pause&password=' + password)
-      .done(function(){ showToast('{{strings.ToastPlayPause}}', 'success'); })
-      .fail(function(){ showToast('{{strings.MediaPauseFailed}}', 'error'); });
-  });
-  $("#media_next").on("click", function(){
-    var password = window.currentPassword || '{{password}}';
-    if (!password) {
-      showToast('{{strings.PleaseEnterPassword}}', 'error');
-      return;
-    }
-    $.get('/?action=media_next&password=' + password)
-      .done(function(){ showToast('{{strings.ToastNext}}', 'success'); })
-      .fail(function(){ showToast('{{strings.MediaNextFailed}}', 'error'); });
-  });
-  $("#media_prev").on("click", function(){
-    var password = window.currentPassword || '{{password}}';
-    if (!password) {
-      showToast('{{strings.PleaseEnterPassword}}', 'error');
-      return;
-    }
-    $.get('/?action=media_prev&password=' + password)
-      .done(function(){ showToast('{{strings.ToastPrev}}', 'success'); })
-      .fail(function(){ showToast('{{strings.MediaPrevFailed}}', 'error'); });
-  });
-
-  $("#media_volume_mute").on("click", function(){
-    var val = _state.muted ? 0 : 1;
-    var password = window.currentPassword || '{{password}}';
-    if (!password) {
-      showToast('{{strings.PleaseEnterPassword}}', 'error');
-      return;
-    }
-    $.get('/?action=alexstar_mute&password=' + password + '&message=test&value=' + val)
-      .done(function(){ showToast(val? '{{strings.Muted}}' : '{{strings.Unmuted}}', 'success'); })
-      .fail(function(){ showToast('{{strings.MuteActionFailed}}', 'error'); })
-      .always(function(){ readState(); });
-  });
-
-  var _volTimer;
-  $("#volume_level").on("input", function(){
-    clearTimeout(_volTimer);
-    var val = $("#volume_level").val();
-    _volTimer = setTimeout(function(){
-      var password = window.currentPassword || '{{password}}';
-      if (!password) {
-        showToast('{{strings.PleaseEnterPassword}}', 'error');
-        return;
-      }
-      $.get('/?action=alexstar_volume&password=' + password + '&message=test&value=' + val)
-        .done(function(){ showToast('{{strings.Volume}}: '+val, 'success'); })
-        .fail(function(){ showToast('{{strings.ChangeVolumeFailed}}', 'error'); })
-        .always(function(){ readState(); });
-    }, 200);
-  });
-
-  $("#send").on("click", function(){
-    var action = $("#action option:selected").val();
-    var message = $("#message").val();
-    var date = new Date($("#date").val()).getTime();
-    var password = window.currentPassword || '{{password}}';
-    if (!password) {
-      showToast('{{strings.PleaseEnterPassword}}', 'error');
-      return;
-    }
-    var needsConfirm = ['shutdown','reboot','sleep','hibernate'].indexOf(action) !== -1;
-    if(needsConfirm){
-      var map = { shutdown: '{{strings.ShutdownPC}}', reboot: '{{strings.RebootPC}}', sleep: '{{strings.Sleep}}', hibernate: '{{strings.Hibernation}}' };
-      if(!confirm(map[action] + '?')){ return; }
-    }
-    // For lock/notification keep redirect behavior to show proper UI
-    if(action === 'lock' || action === 'notification'){
-      shutdown_action(action, password, message, date);
-      return;
-    }
-    $.get('/?action='+action+'&password='+password+'&message='+encodeURIComponent(message)+'&time='+date)
-      .done(function(){ showToast('{{strings.CommandSent}}: '+action, 'success'); })
-      .fail(function(){ showToast('{{strings.CommandFailed}}: '+action, 'error'); });
-  });
-</script>
+<!-- Screenshot preview -->
+<div class="modal fade app-modal" id="screenshotModal" tabindex="-1" aria-labelledby="screenshotTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+    <div class="modal-content screenshot-dialog">
+      <div class="modal-header">
+        <h2 class="modal-title" id="screenshotTitle"><i class="bi bi-camera-fill" aria-hidden="true"></i> {{strings.Screenshot}}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{strings.Close}}"></button>
+      </div>
+      <div class="modal-body screenshot-body">
+        <div class="screenshot-state" id="screenshotLoading">
+          <div class="spinner-border text-info" aria-hidden="true"></div>
+          <p>{{strings.ScreenshotLoading}}</p>
+        </div>
+        <div class="screenshot-state d-none" id="screenshotFailure">
+          <div class="screenshot-error-icon"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i></div>
+          <p id="screenshotFailureText">{{strings.ScreenshotFailed}}</p>
+        </div>
+        <img id="screenshotImage" class="screenshot-image d-none" alt="{{strings.Screenshot}}">
+      </div>
+      <div class="modal-footer">
+        <a id="screenshotDownload" class="btn btn-primary d-none" href="#" download="pcshutdown-screenshot.png">
+          <i class="bi bi-download" aria-hidden="true"></i> {{strings.Download}}
+        </a>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">{{strings.Close}}</button>
+      </div>
+    </div>
+  </div>
+</div>

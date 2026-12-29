@@ -98,7 +98,8 @@ namespace PCShutdown.Classes.MQTT
                         Environment.MachineName,
                         _baseTopic,
                         version,
-                        ShutdownApp.Cfg.Language);
+                        ShutdownApp.Cfg.Language,
+                        ShutdownApp.Cfg.Applications);
 
                     _mqttClient.ApplicationMessageReceivedAsync += OnMessageReceived;
                     _mqttClient.ConnectedAsync += OnConnected;

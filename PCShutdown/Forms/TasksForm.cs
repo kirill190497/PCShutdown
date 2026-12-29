@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -43,7 +43,12 @@ namespace PCShutdown.Forms
 
             foreach (var task in tasks)
             {
-                string[] item = { task.ID.ToString(), task.GetTranslatedTypeName(), task.Date.ToString("yyyy-MM-dd HH:mm"), task.Comment };
+                // A lock task carries its unlock PIN in Comment. Never show it
+                // in the task list.
+                string comment = task.Type == ShutdownTask.TaskType.Lock
+                    ? string.Empty
+                    : task.Comment;
+                string[] item = { task.ID.ToString(), task.GetTranslatedTypeName(), task.Date.ToString("yyyy-MM-dd HH:mm"), comment };
                 TaskList.Items.Add(new ListViewItem(item));
             }
         }

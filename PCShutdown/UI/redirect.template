@@ -1,1 +1,1 @@
-﻿<script type='text/javascript'>window.location.replace('/{{password}}')</script>
+<script type='text/javascript'>window.location.replace('/?password={{password}}')</script>

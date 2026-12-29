@@ -1,4 +1,4 @@
-﻿<?xml version='1.0' encoding='utf-8'?>
+<?xml version='1.0' encoding='utf-8'?>
 <SettingsFile xmlns="http://schemas.microsoft.com/VisualStudio/2004/01/settings" CurrentProfile="(Default)" GeneratedClassNamespace="PCShutdown.Properties" GeneratedClassName="Settings">
   <Profiles />
   <Settings>
@@ -40,9 +40,6 @@
     </Setting>
     <Setting Name="TelegramMenu" Type="System.Collections.Generic.List&lt;System.Collections.Generic.List&lt;System.String&gt;&gt;" Scope="User">
       <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="AlexStarTVInputs" Type="System.String" Scope="User">
-      <Value Profile="(Default)">one@ScreenOff;two@ScreenOn;three@MediaPause;</Value>
     </Setting>
     <Setting Name="AdvancedSettings" Type="System.Boolean" Scope="Application">
       <Value Profile="(Default)">True</Value>

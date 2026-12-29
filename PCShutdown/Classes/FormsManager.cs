@@ -1,4 +1,4 @@
-﻿using PCShutdown.Classes.DarkMode;
+using PCShutdown.Classes.DarkMode;
 using PCShutdown.Forms;
 using System;
 using System.Collections.Generic;
@@ -12,7 +12,7 @@ namespace PCShutdown.Classes
 {
     internal class FormsManager
     {
-        
+
         public class Form
         {
             public string Name { get; private set; }
@@ -30,7 +30,7 @@ namespace PCShutdown.Classes
             }
         }
 
-        
+
 
         private List<Form> Forms { get; set; }
 
@@ -58,110 +58,109 @@ namespace PCShutdown.Classes
             return names;
         }
 
-        
-
-        public void ShowForm(Type FormType, params object[] args) 
+        public bool IsFormOpen(Type formType)
         {
-            
-            Form find = Forms.Find(x => x.Name == FormType.Name);
-            if (args.Length != 0)
-            {
-                if (find != null && !find.Instance.IsDisposed)
-                    find.Instance.Dispose();
-                Forms.Remove(find);
-               
-                find = null;
-            }
-            if ( find != null)
-            {
-                
-                if(find.Instance.IsDisposed)
-                {
-                    var instance = (System.Windows.Forms.Form)Activator.CreateInstance(FormType);
-                    find.UpdateInstance(instance);
-                }
-                ShutdownApp.GlobalForm.Invoke((MethodInvoker)delegate () {
-                    var instance = find.Instance;
-                    instance.StartPosition = FormStartPosition.CenterScreen;
-                    _ = new DarkModeCS(instance, true, false, Program.Cfg.DarkMode);
-                    if (instance.InvokeRequired)
-                    {
-                        instance.Invoke((MethodInvoker)delegate () {
-                            instance.Show();
-                            instance.Activate();
-                        });
-                    }
-                    else
-                    {
-                        instance.Show();
-                        instance.Activate();
-                    }
-                    
-                });
-                
-            }
-            else
-            {
+            Form find = Forms.Find(x => x.Name == formType.Name);
+            if (find == null || find.Instance == null)
+                return false;
 
-                System.Windows.Forms.Form instance = null;
-                if (args.Length > 0)
-                    instance = (System.Windows.Forms.Form)Activator.CreateInstance(FormType, args);
-                else
-                    instance = (System.Windows.Forms.Form)Activator.CreateInstance(FormType);
-                Forms.Add(new Form(FormType.Name, instance));
-                _ = ShutdownApp.GlobalForm.Invoke((MethodInvoker)delegate ()
-                {
-                    instance.StartPosition = FormStartPosition.CenterScreen;
-                    _ = new DarkModeCS(instance, true, false, Program.Cfg.DarkMode);
-                    if (instance.InvokeRequired)
-                    {
-                        instance.Invoke((MethodInvoker)delegate ()
-                        {
-                            instance.Show();
-                            instance.Activate();
-                        });
-                    }
-                    else
-                    {
-                        instance.Show();
-                        instance.Activate();
-                    }
-                });
+            try
+            {
+                return !find.Instance.IsDisposed && find.Instance.Visible;
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
             }
         }
 
-        public void CloseForm(Type FormType, params object[] args) 
+
+        public void ShowForm(Type FormType, params object[] args)
+        {
+            // Forms must be constructed on the UI thread. The lock screen in
+            // particular installs a keyboard hook and a guard timer tied to the
+            // window's message loop, so creating it on the watchdog thread would
+            // leave the guard inactive.
+            Action show = () =>
+            {
+                Form find = Forms.Find(x => x.Name == FormType.Name);
+                if (args.Length != 0 && find != null)
+                {
+                    if (!find.Instance.IsDisposed)
+                        find.Instance.Dispose();
+                    Forms.Remove(find);
+                    find = null;
+                }
+
+                System.Windows.Forms.Form instance;
+                if (find != null)
+                {
+                    if (find.Instance.IsDisposed)
+                    {
+                        var replacement = CreateInstance(FormType);
+                        find.UpdateInstance(replacement);
+                    }
+                    instance = find.Instance;
+                }
+                else
+                {
+                    instance = args.Length > 0
+                        ? CreateInstance(FormType, args)
+                        : CreateInstance(FormType);
+                    Forms.Add(new Form(FormType.Name, instance));
+                }
+
+                bool isLockScreen = instance is ScreenLockerForm;
+                if (!isLockScreen)
+                {
+                    instance.StartPosition = FormStartPosition.CenterScreen;
+                    _ = new DarkModeCS(instance, true, false, Program.Cfg.DarkMode);
+                }
+
+                if (!instance.Visible)
+                    instance.Show();
+                instance.Activate();
+            };
+
+            if (ShutdownApp.GlobalForm.InvokeRequired)
+                ShutdownApp.GlobalForm.Invoke((MethodInvoker)(() => show()));
+            else
+                show();
+        }
+
+        private static System.Windows.Forms.Form CreateInstance(Type FormType, object[] args = null)
+        {
+            return args != null && args.Length > 0
+                ? (System.Windows.Forms.Form)Activator.CreateInstance(FormType, args)
+                : (System.Windows.Forms.Form)Activator.CreateInstance(FormType);
+        }
+
+        public void CloseForm(Type FormType, params object[] args)
         {
             Form find = Forms.Find(x => x.Name == FormType.Name);
-            if (find != null)
+            if (find == null || find.Instance == null || find.Instance.IsDisposed)
+                return;
+
+            Action close = () =>
             {
-                if (!find.Instance.IsDisposed && find.Instance != null)
+                if (find.Instance.IsDisposed)
+                    return;
+
+                if (find.Instance is ScreenLockerForm locker)
                 {
-                    ShutdownApp.GlobalForm.Invoke((MethodInvoker)delegate ()
-                    {
-                        if (find.Instance.GetType() == typeof(ScreenLockerForm))
-                        {
-                            ScreenLockerForm locker = (ScreenLockerForm)find.Instance;
-
-
-                            if (locker.InvokeRequired)
-                            {
-                                locker.Invoke((MethodInvoker)delegate ()
-                                {
-                                    locker.Unlock(args[0].ToString());
-                                });
-                            }
-                            else
-                            {
-                                locker.Unlock(args[0].ToString());
-                            }
-                        }
-
-                        find.Instance.Close();
-                    });
+                    // A request from the authenticated web API is allowed to
+                    // unlock without the desktop PIN.
+                    locker.UnlockFromWeb();
+                    return;
                 }
-            }
 
+                find.Instance.Close();
+            };
+
+            if (ShutdownApp.GlobalForm.InvokeRequired)
+                ShutdownApp.GlobalForm.Invoke((MethodInvoker)(() => close()));
+            else
+                close();
         }
     }
 }

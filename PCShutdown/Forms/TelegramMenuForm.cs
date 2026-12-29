@@ -1,256 +1,471 @@
-﻿using System;
+using PCShutdown.Classes;
+using PCShutdown.Classes.TelegramBot;
+using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
 using System.Linq;
-using System.Runtime.Intrinsics.X86;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
-
-using Newtonsoft.Json;
-using PCShutdown.Classes;
-using PCShutdown.Classes.DarkMode;
-using PCShutdown.Classes.TelegramBot;
 
 namespace PCShutdown.Forms
 {
     public partial class TelegramMenuForm : Form
     {
         private readonly Strings S = ShutdownApp.Translation.Lang.Strings;
-        private int Rows = 0;
+        private readonly Config Cfg = ShutdownApp.Cfg;
+        private readonly List<MenuOption> MenuOptions = new();
+        private readonly Dictionary<string, MenuOption> OptionsByToken = new(StringComparer.OrdinalIgnoreCase);
 
-        private List<object> Actions;
-        private string DeleteItemString;
+        private const int MaxRows = 10;
+        private const int MaxColumns = 3;
+
+        private Label hintLabel;
+        private DataGridView menuGrid;
+        private GroupBox previewGroup;
+        private Label previewLabel;
+        private Button addRowButton;
+        private Button addAppButton;
+        private Button removeRowButton;
+        private Button moveUpButton;
+        private Button moveDownButton;
+        private Button resetButton;
+        private Button saveButton;
+        private Button cancelButton;
+        private ContextMenuStrip appMenu;
+
+        private sealed class MenuOption
+        {
+            public string TypeValue { get; set; }
+            public string DisplayText { get; set; }
+            public string ButtonLabel { get; set; }
+            public bool IsAvailable { get; set; }
+
+            public override string ToString() => DisplayText;
+        }
 
         public TelegramMenuForm()
         {
-
-            InitializeComponent();
-            Actions = Enum.GetValues(typeof(ShutdownTask.TaskType)).Cast<object>().ToList();
-            DeleteItemString = $"->{S.Delete}<-";
-            foreach (var action in Actions.ToList())
-            {
-                if (!ShutdownTelegramBot.SupportedCommands.Contains(action.ToString()))
-                {
-                    Actions.Remove(action);
-                }
-            }
-            Actions.Remove(Actions.Find((x) => x.ToString() == "None"));
-            Actions.Add(DeleteItemString);
+            BuildUi();
             ApplyTranslation();
+            LoadOptions();
             LoadMenu();
-
         }
 
-        private void CreateComboBox(int row, int col, string selected)
+        private Button AddButton(int x, int y, int width, int height, EventHandler click)
         {
-            ComboBox item;
-            if (ShutdownApp.Cfg.DarkMode)
+            Button button = new()
             {
-                item = new FlatComboBox();
-            }
-            else
-            {
-                item = new ComboBox();
-            }
-            foreach (var action in Actions)
-            {
-                item.Items.Add(new ActionComboBoxItem(action.ToString(), ShutdownTask.GetTranslatedTypeName(action.ToString())));
-            }
-            item.SelectedItem = item.Items.Cast<ActionComboBoxItem>().ToList().Find((x) => x.TypeValue == selected);
-
-            item.Name = "it-" + row + "_" + col;
-            item.SelectedIndexChanged += ItemSelectedChanged;
-            item.Location = new Point((item.Size.Width + 5) * col + 5, (item.Size.Height + 5) * row + 25);
-            menu_lst.Controls.Add(item);
+                Location = new Point(x, y),
+                Size = new Size(width, height),
+                UseVisualStyleBackColor = true
+            };
+            button.Click += click;
+            Controls.Add(button);
+            return button;
         }
 
-        private void CreateAddButton(int row, int col)
+        private void BuildUi()
         {
-            var item = new Button();
+            AutoScaleMode = AutoScaleMode.Font;
+            ClientSize = new Size(900, 620);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            Name = "TelegramMenuForm";
+            ShowInTaskbar = true;
 
-            item.Width = 120;
-
-            item.Text = "+";
-            item.Location = new Point((item.Size.Width + 5) * col - 1 + 6, (item.Size.Height + 5) * row + 25);
-            item.Click += addIt_Click;
-            item.Name = "add-" + row + "_" + col;
-     
-            menu_lst.Controls.Add(item);
-        }
-
-        private void LoadMenu()
-        {
-            List<List<string>> menu;
-            if (ShutdownApp.Cfg.TelegramMenu == null)
+            hintLabel = new Label
             {
-                menu = new List<List<string>>();
-            }
-            else
-                menu = ShutdownApp.Cfg.TelegramMenu;
-            for (var j = 0; j < menu.Count; j++)
+                Location = new Point(16, 14),
+                Size = new Size(868, 42),
+                AutoSize = false
+            };
+            Controls.Add(hintLabel);
+
+            addRowButton = AddButton(16, 64, 140, 32, (_, _) => AddRow(null));
+            addAppButton = AddButton(164, 64, 190, 32, AddApplicationShortcut);
+            removeRowButton = AddButton(362, 64, 140, 32, (_, _) => RemoveSelectedRow());
+            moveUpButton = AddButton(510, 64, 80, 32, (_, _) => MoveSelectedRow(-1));
+            moveDownButton = AddButton(598, 64, 80, 32, (_, _) => MoveSelectedRow(1));
+            resetButton = AddButton(686, 64, 198, 32, (_, _) => ResetToDefault());
+
+            menuGrid = new DataGridView
             {
-                for (var i = 0; i < menu[j].Count; i++)
+                Location = new Point(16, 108),
+                Size = new Size(868, 320),
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AllowUserToResizeRows = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BackgroundColor = SystemColors.Window,
+                BorderStyle = BorderStyle.FixedSingle,
+                ColumnHeadersHeight = 40,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                EditMode = DataGridViewEditMode.EditOnEnter,
+                MultiSelect = false,
+                RowHeadersVisible = true,
+                RowHeadersWidth = 40,
+                RowTemplate = { Height = 36 },
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect
+            };
+            for (int i = 1; i <= MaxColumns; i++)
+            {
+                menuGrid.Columns.Add(new DataGridViewComboBoxColumn
                 {
-                    CreateComboBox(j, i, menu[j][i]);
-                }
-                if (menu[j].Count < 3)
-                {
-                    for (var i = menu[j].Count + 1; i < 4; i++)
-                    {
-                        CreateAddButton(j, i-1);
-                    }
-                }
+                    Name = "button" + i,
+                    FlatStyle = FlatStyle.Flat,
+                    DisplayStyle = DataGridViewComboBoxDisplayStyle.DropDownButton,
+                    DisplayStyleForCurrentCellOnly = false,
+                    ValueType = typeof(string),
+                    AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                    FillWeight = 100,
+                    SortMode = DataGridViewColumnSortMode.NotSortable
+                });
             }
-            
-            Rows = menu.Count;
+            menuGrid.CellValueChanged += (_, _) => UpdatePreview();
+            menuGrid.CurrentCellDirtyStateChanged += (_, _) =>
+            {
+                if (menuGrid.IsCurrentCellDirty)
+                    menuGrid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            };
+            menuGrid.DataError += (_, e) => e.ThrowException = false;
+            Controls.Add(menuGrid);
 
+            previewGroup = new GroupBox
+            {
+                Location = new Point(16, 440),
+                Size = new Size(868, 116)
+            };
+            Controls.Add(previewGroup);
+            previewLabel = new Label
+            {
+                Location = new Point(14, 24),
+                Size = new Size(840, 80),
+                AutoSize = false,
+                UseMnemonic = false
+            };
+            previewGroup.Controls.Add(previewLabel);
+
+            saveButton = AddButton(708, 574, 84, 32, (_, _) => SaveMenu());
+            cancelButton = AddButton(800, 574, 84, 32, (_, _) => Close());
+            CancelButton = cancelButton;
         }
 
         private void ApplyTranslation()
         {
-            Text = S.Settings + " - Telegram " + S.EditTelegramMenu;
-            saveMenu.Text = S.SaveButton;
-            menu_lst.Text = S.EditTelegramMenu;
-
-
+            Text = S.Settings + " - " + S.EditTelegramMenu;
+            hintLabel.Text = S.TelegramMenuHint;
+            addRowButton.Text = S.AddMenuRow;
+            addAppButton.Text = S.AddAppShortcut;
+            removeRowButton.Text = S.RemoveMenuRow;
+            moveUpButton.Text = S.MoveMenuRowUp;
+            moveDownButton.Text = S.MoveMenuRowDown;
+            resetButton.Text = S.ResetMenuDefault;
+            saveButton.Text = S.SaveButton;
+            cancelButton.Text = S.Cancel;
+            previewGroup.Text = S.TelegramMenuPreview;
+            menuGrid.Columns[0].HeaderText = S.MenuColumn1;
+            menuGrid.Columns[1].HeaderText = S.MenuColumn2;
+            menuGrid.Columns[2].HeaderText = S.MenuColumn3;
         }
 
-        private void TelegramMenuForm_Load(object sender, EventArgs e)
+        protected override void OnShown(EventArgs e)
         {
-
+            base.OnShown(e);
+            // DarkModeCS applies a large default height to grid headers.
+            menuGrid.ColumnHeadersHeight = 40;
+            menuGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
         }
 
-        private void AddFilledRow(params string[] items)
+        protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            if (items.Length > 0 && items.Length <= 3 )
+            appMenu?.Dispose();
+            base.OnFormClosed(e);
+        }
+
+        private void AddOption(MenuOption option)
+        {
+            if (OptionsByToken.ContainsKey(option.TypeValue))
+                return;
+            OptionsByToken[option.TypeValue] = option;
+            MenuOptions.Add(option);
+        }
+
+        private void LoadOptions()
+        {
+            MenuOptions.Clear();
+            OptionsByToken.Clear();
+
+            AddOption(new MenuOption
             {
-                for (var i = 0; i < items.Length;i++)
-                { 
-                    CreateComboBox(Rows, i, items[i]);
-                }
-                if (items.Length < 3)
+                TypeValue = "",
+                DisplayText = S.EmptyMenuItem,
+                ButtonLabel = "",
+                IsAvailable = true
+            });
+
+            foreach (string command in ShutdownTelegramBot.SupportedCommands)
+            {
+                string label = ShutdownTask.GetTranslatedTypeName(command);
+                AddOption(new MenuOption
                 {
-                    for (var i = items.Length+1; i < 4; i++)
+                    TypeValue = command,
+                    DisplayText = label,
+                    ButtonLabel = label,
+                    IsAvailable = true
+                });
+            }
+
+            foreach (AppLaunchConfig application in GetAvailableApplications())
+            {
+                string token = "app:" + application.Id;
+                AddOption(new MenuOption
+                {
+                    TypeValue = token,
+                    DisplayText = string.Format(S.AppMenuOption, application.Name.Trim()),
+                    ButtonLabel = application.Name.Trim(),
+                    IsAvailable = true
+                });
+            }
+
+            // Keep unknown legacy tokens visible so the user can replace or
+            // remove them. They are not saved as available entries.
+            IEnumerable<string> configuredTokens = (Cfg.TelegramMenu ?? new List<List<string>>())
+                .Where(row => row != null)
+                .SelectMany(row => row)
+                .Where(token => !string.IsNullOrWhiteSpace(token));
+            foreach (string token in configuredTokens)
+            {
+                if (!OptionsByToken.ContainsKey(token))
+                {
+                    AddOption(new MenuOption
                     {
-
-                        CreateAddButton(Rows, i-1);
-                    }
+                        TypeValue = token,
+                        DisplayText = string.Format(S.UnavailableMenuItem, token),
+                        ButtonLabel = token,
+                        IsAvailable = false
+                    });
                 }
-                
-                Rows++;
             }
-            
-        }
 
-        private string GetActionItem(int index)
-        {
-            return Actions[index].ToString();
-        }
-       
-
-        private void AddRow_Click(object sender, EventArgs e)
-        {
-            if (Rows < 5)
+            foreach (DataGridViewComboBoxColumn column in menuGrid.Columns.OfType<DataGridViewComboBoxColumn>())
             {
-                int cols = (int)ColsCount.Value;
-
-
-                for (int i = 0; i < cols; i++)
-                {
-                   
-                   CreateComboBox(Rows, i, GetActionItem(0));
-                }
-                if (cols < 3)
-                {
-                    for (var i = cols + 1; i < 4; i++)
-                    {
-
-                        CreateAddButton(Rows, i - 1);
-                    }
-                }
-
-                Rows++;
-
+                column.DataSource = new BindingSource { DataSource = MenuOptions };
+                column.DisplayMember = "DisplayText";
+                column.ValueMember = "TypeValue";
             }
-
-        }        
-
-        private void addIt_Click(object sender, EventArgs e)
-        { 
-            Button sndr = sender as Button;
-            
-            var coords = sndr.Name.Split("-")[^1].Split("_");
-            int row = int.Parse(coords[0]);
-            int col = int.Parse(coords[1]);
-            menu_lst.Controls.Remove(sndr);
-            CreateComboBox(row, col, GetActionItem(0));
         }
 
-        private void ItemSelectedChanged(object sender, EventArgs e)
+        private static List<AppLaunchConfig> GetAvailableApplications()
         {
-            var s = (ComboBox)sender;
-            string[] coords = s.Name.Split("-")[^1].Split("_");
-            int row = int.Parse(coords[0]);
-            int col = int.Parse(coords[1]);
-            if (s.Items[s.SelectedIndex].ToString() == DeleteItemString)
+            return (ShutdownApp.Cfg.Applications ?? new List<AppLaunchConfig>())
+                .Where(app => app != null &&
+                    !string.IsNullOrWhiteSpace(app.Id) &&
+                    !string.IsNullOrWhiteSpace(app.Name) &&
+                    !AppLauncher.IsTelegramReservedName(app.Name, out _))
+                .ToList();
+        }
+
+        private void LoadMenu()
+        {
+            menuGrid.Rows.Clear();
+            foreach (List<string> row in Cfg.TelegramMenu ?? new List<List<string>>())
             {
-                menu_lst.Controls.Remove(s);
-                CreateAddButton(row,col);
+                if (row == null)
+                    continue;
+                List<string> tokens = row
+                    .Where(token => !string.IsNullOrWhiteSpace(token))
+                    .ToList();
+                for (int index = 0; index < tokens.Count; index += MaxColumns)
+                {
+                    string[] cells = { "", "", "" };
+                    for (int column = 0; column < MaxColumns && index + column < tokens.Count; column++)
+                        cells[column] = tokens[index + column];
+                    menuGrid.Rows.Add(cells[0], cells[1], cells[2]);
+                }
             }
-                
-            
+
+            RenumberRows();
+            if (menuGrid.Rows.Count > 0)
+                menuGrid.CurrentCell = menuGrid.Rows[0].Cells[0];
+            UpdatePreview();
         }
 
-        private void saveMenu_Click(object sender, EventArgs e)
+        private void RenumberRows()
         {
+            for (int index = 0; index < menuGrid.Rows.Count; index++)
+                menuGrid.Rows[index].HeaderCell.Value = (index + 1).ToString();
+        }
+
+        private void UpdatePreview()
+        {
+            if (previewLabel == null)
+                return;
+
+            List<string> lines = new();
+            foreach (DataGridViewRow row in menuGrid.Rows)
+            {
+                List<string> labels = new();
+                for (int column = 0; column < MaxColumns; column++)
+                {
+                    string token = Convert.ToString(row.Cells[column].Value) ?? "";
+                    if (token.Length == 0 ||
+                        !OptionsByToken.TryGetValue(token, out MenuOption option) ||
+                        !option.IsAvailable ||
+                        string.IsNullOrWhiteSpace(option.ButtonLabel))
+                        continue;
+                    labels.Add(option.ButtonLabel);
+                }
+                if (labels.Count > 0)
+                    lines.Add(string.Join("  |  ", labels));
+            }
+
+            previewLabel.Text = lines.Count > 0
+                ? string.Join(Environment.NewLine, lines)
+                : S.TelegramMenuEmpty;
+        }
+
+        private void AddRow(string firstToken)
+        {
+            if (menuGrid.Rows.Count >= MaxRows)
+            {
+                MessageBox.Show(
+                    this,
+                    string.Format(S.TelegramMenuRowsLimit, MaxRows),
+                    S.EditTelegramMenu,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            int rowIndex = menuGrid.Rows.Add("", "", "");
+            bool hasToken = !string.IsNullOrWhiteSpace(firstToken);
+            if (hasToken)
+                menuGrid.Rows[rowIndex].Cells[0].Value = firstToken;
+
+            RenumberRows();
+            menuGrid.CurrentCell = menuGrid.Rows[rowIndex].Cells[hasToken ? 1 : 0];
+            menuGrid.Rows[rowIndex].Selected = true;
+            if (!hasToken)
+                menuGrid.BeginEdit(true);
+            UpdatePreview();
+        }
+
+        private void AddApplicationShortcut(object sender, EventArgs e)
+        {
+            List<AppLaunchConfig> applications = GetAvailableApplications();
+            if (applications.Count == 0)
+            {
+                MessageBox.Show(
+                    this,
+                    S.NoTelegramApplications,
+                    S.EditTelegramMenu,
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            appMenu?.Dispose();
+            appMenu = new ContextMenuStrip();
+            foreach (AppLaunchConfig application in applications)
+            {
+                string token = "app:" + application.Id;
+                string name = application.Name.Trim();
+                ToolStripMenuItem item = new(name);
+                item.Click += (_, _) => AddRow(token);
+                appMenu.Items.Add(item);
+            }
+            appMenu.Show(addAppButton, new Point(0, addAppButton.Height));
+        }
+
+        private void RemoveSelectedRow()
+        {
+            DataGridViewRow row = menuGrid.CurrentRow;
+            if (row == null)
+            {
+                MessageBox.Show(this, S.SelectMenuItem, S.EditTelegramMenu, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            int removedIndex = row.Index;
+            menuGrid.Rows.Remove(row);
+            RenumberRows();
+            if (menuGrid.Rows.Count > 0)
+            {
+                int index = Math.Min(removedIndex, menuGrid.Rows.Count - 1);
+                menuGrid.CurrentCell = menuGrid.Rows[index].Cells[0];
+                menuGrid.Rows[index].Selected = true;
+            }
+            UpdatePreview();
+        }
+
+        private void MoveSelectedRow(int offset)
+        {
+            DataGridViewRow row = menuGrid.CurrentRow;
+            if (row == null)
+            {
+                MessageBox.Show(this, S.SelectMenuItem, S.EditTelegramMenu, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            int source = row.Index;
+            int target = source + offset;
+            if (target < 0 || target >= menuGrid.Rows.Count)
+                return;
+
+            DataGridViewRow other = menuGrid.Rows[target];
+            for (int column = 0; column < MaxColumns; column++)
+            {
+                object value = row.Cells[column].Value;
+                row.Cells[column].Value = other.Cells[column].Value;
+                other.Cells[column].Value = value;
+            }
+            RenumberRows();
+            menuGrid.CurrentCell = other.Cells[0];
+            other.Selected = true;
+            UpdatePreview();
+        }
+
+        private void ResetToDefault()
+        {
+            menuGrid.Rows.Clear();
+            foreach (List<string> row in Config.CreateDefaultTelegramMenu())
+            {
+                string[] cells = { "", "", "" };
+                for (int column = 0; column < MaxColumns && column < row.Count; column++)
+                    cells[column] = row[column];
+                menuGrid.Rows.Add(cells[0], cells[1], cells[2]);
+            }
+            RenumberRows();
+            if (menuGrid.Rows.Count > 0)
+                menuGrid.CurrentCell = menuGrid.Rows[0].Cells[0];
+            UpdatePreview();
+        }
+
+        private void SaveMenu()
+        {
+            menuGrid.EndEdit();
             List<List<string>> rows = new();
-         
 
-            for (int i = 0; i < Rows; i++)
+            foreach (DataGridViewRow gridRow in menuGrid.Rows)
             {
-                List<string> row = new List<string>();
-                for (int j = 0; j < 3; j++)
+                List<string> row = new();
+                for (int column = 0; column < MaxColumns; column++)
                 {
-                    var r = menu_lst.Controls.Find("it-" + i + "_" + j, false).FirstOrDefault() as ComboBox;
-                    string item_name = "";
-                    if (r != null)
-                    {
-                        if (r.SelectedItem != null)
-                        {
-                            var item = (ActionComboBoxItem)r.SelectedItem;
-                            item_name = item.TypeValue;
-                            row.Add(item_name);
-                        }
-                        
-                       
-                    }
-                    
-                        
+                    string token = Convert.ToString(gridRow.Cells[column].Value) ?? "";
+                    if (token.Length == 0 ||
+                        !OptionsByToken.TryGetValue(token, out MenuOption option) ||
+                        !option.IsAvailable)
+                        continue;
+                    row.Add(token);
                 }
-                rows.Add(row);
-
+                if (row.Count > 0)
+                    rows.Add(row);
             }
 
-
-            ShutdownApp.Cfg.TelegramMenu = rows;
-
-            ShutdownApp.Cfg.Save();
-
-            Hide();
-        }
-
-        
-
-        private void loadDefault_Click(object sender, EventArgs e)
-        {
-            menu_lst.Controls.Clear();
-            Rows = 0;
-            AddFilledRow("MediaPause", "VolumeMute", "Screenshot");
-            AddFilledRow("Lock", "Unlock");
-            AddFilledRow("ShutdownPC", "RebootPC", "Sleep");
+            Cfg.TelegramMenu = rows;
+            Cfg.Save();
+            Close();
         }
     }
 }

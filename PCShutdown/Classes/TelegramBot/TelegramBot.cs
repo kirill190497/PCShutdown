@@ -1,7 +1,8 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -22,7 +23,7 @@ namespace PCShutdown.Classes.TelegramBot
 {
     internal class ShutdownTelegramBot
     {
-        public static List<string> SupportedCommands = new() 
+        public static readonly List<string> SupportedCommands = new()
         {
             ShutdownTask.TaskType.RebootPC.ToString(),
             ShutdownTask.TaskType.ShutdownPC.ToString(),
@@ -42,7 +43,9 @@ namespace PCShutdown.Classes.TelegramBot
         };
 
 
-        static ITelegramBotClient bot = new TelegramBotClient(ShutdownApp.Cfg.Telegram.BotToken);
+        private static ITelegramBotClient _bot;
+        private static ITelegramBotClient Bot =>
+            _bot ??= new TelegramBotClient(ShutdownApp.Cfg.Telegram.BotToken);
 
         static Strings S = ShutdownApp.Translation.Lang.Strings;
 
@@ -65,17 +68,19 @@ namespace PCShutdown.Classes.TelegramBot
         private static IReplyMarkup MainKeyboard()
         {
             var rows = new List<List<KeyboardButton>>();
+            var menu = ShutdownApp.Cfg.TelegramMenu ?? new List<List<string>>();
 
-            var menu = ShutdownApp.Cfg.TelegramMenu;
-
-            foreach (var row in menu) 
+            foreach (var row in menu)
             {
                 var k_row = new List<KeyboardButton>();
                 foreach (var item in row)
                 {
-                    k_row.Add(new KeyboardButton(ShutdownTask.GetTranslatedTypeName(item)));
+                    KeyboardButton button = CreateMenuButton(item);
+                    if (button != null && k_row.Count < 3)
+                        k_row.Add(button);
                 }
-                rows.Add(k_row);
+                if (k_row.Count > 0)
+                    rows.Add(k_row);
             }
             
             IReplyMarkup keyboard;
@@ -91,15 +96,46 @@ namespace PCShutdown.Classes.TelegramBot
             return keyboard;
         }
 
-        public static async void SendMessage(string message)
+        private static KeyboardButton CreateMenuButton(string item)
         {
-            ChatId chat = new ChatId(ShutdownApp.Cfg.Telegram.Admin);
-            _ = await bot.SendTextMessageAsync(chat, message);
+            if (string.IsNullOrWhiteSpace(item))
+                return null;
+
+            if (item.StartsWith("app:", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!AppLauncher.TryGetById(item["app:".Length..], out AppLaunchConfig application))
+                    return null;
+                string name = (application.Name ?? "").Trim();
+                if (name.Length == 0 || AppLauncher.IsTelegramReservedName(name, out _))
+                    return null;
+                return new KeyboardButton(name);
+            }
+
+            if (SupportedCommands.Contains(item))
+                return new KeyboardButton(ShutdownTask.GetTranslatedTypeName(item));
+            return null;
+        }
+
+        public static async Task SendMessageAsync(string message)
+        {
+            if (string.IsNullOrWhiteSpace(ShutdownApp.Cfg.Telegram.BotToken) ||
+                ShutdownApp.Cfg.Telegram.Admin == 0)
+                return;
+
+            try
+            {
+                ChatId chat = new(ShutdownApp.Cfg.Telegram.Admin);
+                await Bot.SendTextMessageAsync(chat, message);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Telegram SendMessage Error: {ex.Message}");
+            }
         }
 
         public static async Task OnCallbackQuery(ITelegramBotClient botClient, CallbackQuery callbackQuery)
         {
-            await bot.AnswerCallbackQueryAsync(callbackQuery.Id, $"{S.YouSelected} {callbackQuery.Data}");
+            await botClient.AnswerCallbackQueryAsync(callbackQuery.Id, $"{S.YouSelected} {callbackQuery.Data}");
             
             if (callbackQuery.Data.StartsWith("screenshot"))
             {
@@ -157,20 +193,43 @@ namespace PCShutdown.Classes.TelegramBot
             {
 
                 var message = update.Message;
+                if (message == null)
+                    return;
+                string text = message.Text ?? string.Empty;
                 if (message.Chat.Id == ShutdownApp.Cfg.Telegram.Admin)
                 {
 
-                    if (message.Text.ToLower() == "/start")
+                    if (text.Equals("/start", StringComparison.OrdinalIgnoreCase))
                     {
                         _ = await botClient.SendTextMessageAsync(message.Chat, "Start", replyMarkup: MainKeyboard());
                         return;
                     }
-                    else if (message.Text.ToLower() == "/menu")
+                    else if (text.Equals("/menu", StringComparison.OrdinalIgnoreCase))
                     {
                         _ = await botClient.SendTextMessageAsync(message.Chat, "Menu", replyMarkup: MainKeyboard());
                         return;
                     }
-                    else if (message.Text.ToLower() == "/screenshot" || message.Text == ShutdownTask.GetTranslatedTypeName(ShutdownTask.TaskType.Screenshot))
+                    else if (text.Equals("/apps", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var applications = AppLauncher.GetApplications();
+                        string list = applications.Count == 0
+                            ? S.NoApplications
+                            : S.Applications + ":\n" + string.Join("\n", applications.Select(app => "/app " + app.Id + " — " + app.Name));
+                        await botClient.SendTextMessageAsync(message.Chat, list);
+                        return;
+                    }
+                    else if (text.StartsWith("/app ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string applicationKey = text["/app ".Length..].Trim();
+                        if (!AppLauncher.TryFind(applicationKey, out AppLaunchConfig application))
+                        {
+                            await botClient.SendTextMessageAsync(message.Chat, S.AppNotFound, replyMarkup: MainKeyboard());
+                            return;
+                        }
+                        await LaunchAppFromTelegramAsync(botClient, message, application, cancellationToken);
+                        return;
+                    }
+                    else if (text.Equals("/screenshot", StringComparison.OrdinalIgnoreCase) || text == ShutdownTask.GetTranslatedTypeName(ShutdownTask.TaskType.Screenshot))
                     {
                         //_ = await botClient.SendTextMessageAsync(message.Chat, Screenshot.Save(), cancellationToken: cancellationToken);
                         var path = Screenshot.Save();
@@ -182,10 +241,9 @@ namespace PCShutdown.Classes.TelegramBot
                         //Screenshot.DeleteFile();
                         return;
                     }
-                    else if (message.Text.ToLower() == "/list_screenshots")
+                    else if (text.Equals("/list_screenshots", StringComparison.OrdinalIgnoreCase))
                     {
                         var kb = new List<List<InlineKeyboardButton>>();
-                        string txt = "";
                         var files = Screenshot.FilesList();
                         if (files.Count() != 0)
                         {
@@ -290,18 +348,23 @@ namespace PCShutdown.Classes.TelegramBot
                         _ = await botClient.SendTextMessageAsync(message.Chat, S.CommandDone, replyMarkup: MainKeyboard());
                         Server.AddTask(ShutdownTask.TaskType.ScreenOn, DateTime.Now, S.TasksCanceled);
                     }
+                    else if (AppLauncher.FindTelegramShortcut(text) is AppLaunchConfig shortcut)
+                    {
+                        await LaunchAppFromTelegramAsync(botClient, message, shortcut, cancellationToken);
+                        return;
+                    }
                     else if (message.ReplyToMessage != null)
                     {
                         if (message.ReplyToMessage.Text == S.EnterLockPin)
                         {
-                            _ = await botClient.SendTextMessageAsync(message.Chat, "Pin: " + message.Text, replyMarkup: MainKeyboard());
                             Server.AddTask(ShutdownTask.TaskType.Lock, DateTime.Now, message.Text);
+                            await botClient.SendTextMessageAsync(message.Chat, S.CommandDone, replyMarkup: MainKeyboard());
                             return;
                         }
                         else if (message.ReplyToMessage.Text == S.EnterUnlockPin)
                         {
-                            _ = await botClient.SendTextMessageAsync(message.Chat, "Pin: " + message.Text, replyMarkup: MainKeyboard());
                             Server.AddTask(ShutdownTask.TaskType.Unlock, DateTime.Now, message.Text);
+                            await botClient.SendTextMessageAsync(message.Chat, S.CommandDone, replyMarkup: MainKeyboard());
                             return;
                         }
                         else 
@@ -341,6 +404,34 @@ namespace PCShutdown.Classes.TelegramBot
             }
         }
 
+        private static async Task LaunchAppFromTelegramAsync(
+            ITelegramBotClient botClient,
+            Telegram.Bot.Types.Message message,
+            AppLaunchConfig application,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                AppLauncher.Launch(application);
+                await botClient.SendTextMessageAsync(
+                    message.Chat,
+                    S.AppLaunched + ": " + application.Name,
+                    replyMarkup: MainKeyboard(),
+                    cancellationToken: cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                string error = ex is InvalidOperationException
+                    ? ex.Message
+                    : S.AppLaunchFailed + ": " + ex.Message;
+                await botClient.SendTextMessageAsync(
+                    message.Chat,
+                    error,
+                    replyMarkup: MainKeyboard(),
+                    cancellationToken: cancellationToken);
+            }
+        }
+
         public static async Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, CancellationToken cancellationToken)
         {
             var json = JsonConvert.SerializeObject(exception, Formatting.Indented);
@@ -356,7 +447,7 @@ namespace PCShutdown.Classes.TelegramBot
             {
                 AllowedUpdates = { }, // receive all update types
             };
-            bot.StartReceiving(
+            Bot.StartReceiving(
                 OnUpdate,
                 HandleErrorAsync,
                 receiverOptions,

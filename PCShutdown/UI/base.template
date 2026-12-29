@@ -1,342 +1,135 @@
-﻿<!DOCTYPE html>
-<html>
-    <head>
-        <meta http-equiv = 'Content-Type' content = 'text/html; charset=utf-8'> 
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css' rel='stylesheet' crossorigin='anonymous'>
-        <link href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css' rel='stylesheet'>
-        <title> PCShutdown</title>
-        <link rel="icon" type="image/x-icon" href="favicon.ico">
-        <style>
-            .panel {
-                max-width: 980px;
-                width: 100%;
-                padding: 16px;
-            }
-            .media-cover{ width:64px; height:64px; border-radius:8px; overflow:hidden; position:relative; flex:0 0 64px; background:#0ea5e9; display:flex; align-items:center; justify-content:center; }
-            .media-cover-img{ width:100%; height:100%; object-fit:cover; display:block; }
-            .media-cover-ph{ color: #ffffff; font-size: 24px; opacity: .9; }
-            .btn-icon img{ height:24px; width:24px; }
-            .btn-tile{ min-width: 140px; min-height: 64px; }
-            .volume-display{
-                min-width: 60px;
-            }
-            @media (max-width: 576px){
-                .btn-tile{ min-width: unset; min-height: 56px; }
-                .panel{ padding: 12px; }
-            }
-            /* Dark theme */
-            :root[data-theme='dark'] body{
-                background-color: #0b0f14;
-                color: #e6edf3;
-            }
-            :root[data-theme='dark'] .btn{
-                color: #e6edf3;
-            }
-            :root[data-theme='dark'] .btn-outline-success{ border-color:#84d58b; color:#84d58b; }
-            :root[data-theme='dark'] .btn-outline-success:hover{ background:#84d58b; color:#0b0f14; }
-            :root[data-theme='dark'] .btn-outline-secondary{ border-color:#94a3b8; color:#94a3b8; }
-            :root[data-theme='dark'] .btn-outline-secondary:hover{ background:#94a3b8; color:#0b0f14; }
-            :root[data-theme='dark'] .card{
-                background-color: #111827;
-                color: #e6edf3;
-                border-color: #1f2937;
-            }
-            :root[data-theme='dark'] .form-control,
-            :root[data-theme='dark'] .form-select{
-                background-color: #0b1220;
-                color: #e6edf3;
-                border-color: #334155;
-            }
-            .theme-toggle{
-                position: fixed; right: 16px; top: 16px;
-            }
-            /* Icon color adaptation for dark mode using filter */
-            :root[data-theme='dark'] img.icon-invert { filter: invert(85%) hue-rotate(180deg); }
-            @media (prefers-color-scheme: dark){
-                :root:not([data-theme='light']) img.icon-invert { filter: invert(85%) hue-rotate(180deg); }
-            }
-            /* Ensure toasts are fully visible within viewport */
-            #toastArea{ position: fixed !important; bottom: 16px; right: 16px; left: auto; max-width: min(92vw, 420px); z-index: 2147483000; }
-            #toastArea .toast{ width: 100%; }
-            
-            /* Authentication modal styles */
-            .content-overlay {
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background-color: rgba(0, 0, 0, 0.5);
-                z-index: 1050;
-                pointer-events: none;
-            }
-            
-            .content-overlay.show {
-                pointer-events: auto;
-            }
-            
-            .modal-backdrop.show {
-                z-index: 1040;
-            }
-            
-            #authModal {
-                z-index: 1055;
-            }
-            
-            /* Dark theme for modal */
-            :root[data-theme='dark'] .modal-content {
-                background-color: #111827;
-                color: #e6edf3;
-                border-color: #1f2937;
-            }
-            
-            :root[data-theme='dark'] .modal-header {
-                border-bottom-color: #1f2937;
-            }
-            
-            :root[data-theme='dark'] .modal-footer {
-                border-top-color: #1f2937;
-            }
-        </style>
-    </head>
-    <body>
-    <button class="btn btn-outline-secondary theme-toggle" id="themeToggle">🌓</button>
-    <!-- Toasts container -->
-    <div id="toastArea" class="toast-container p-3"></div>
-    
-    <!-- Authentication Modal -->
-    <div class="modal fade" id="authModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+<!DOCTYPE html>
+<html lang="{{strings.LanguageCode}}" data-bs-theme="dark" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" id="themeColorMeta" content="#081120">
+    <title>PCShutdown</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('pcshutdown-theme');
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.setAttribute('data-bs-theme', saved);
+            document.documentElement.setAttribute('data-theme', saved);
+          }
+        } catch (e) { /* localStorage may be disabled */ }
+      })();
+    </script>
+    <link rel="stylesheet" href="/assets/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="auth-pending">
+    <div id="toastArea" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+    <div id="authSplash" class="auth-splash" role="status" aria-live="polite">
+        <div class="auth-splash-card">
+            <div class="brand-mark brand-mark-lg"><i class="bi bi-power" aria-hidden="true"></i></div>
+            <div class="spinner-border text-primary" aria-hidden="true"></div>
+            <span class="visually-hidden">{{strings.Connecting}}</span>
+        </div>
+    </div>
+
+    <div id="appRoot" class="app-root">
+        {{body}}
+    </div>
+
+    <!-- Authentication -->
+    <div class="modal fade auth-modal" id="authModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="authModalLabel">{{strings.EnterPassword}}</h5>
-                </div>
+            <div class="modal-content auth-dialog">
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="passwordInput" class="form-label">{{strings.EnterPassword}}</label>
-                        <input type="password" class="form-control" id="passwordInput" placeholder="{{strings.EnterPassword}}">
-                        <div id="passwordError" class="invalid-feedback d-none">{{strings.WrongPassword}}</div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-primary" id="authSubmit">{{strings.SendButton}}</button>
+                    <div class="auth-emblem"><i class="bi bi-shield-lock-fill" aria-hidden="true"></i></div>
+                    <h1 class="auth-title" id="authModalLabel">{{strings.AuthWelcome}}</h1>
+                    <p class="auth-subtitle">{{strings.AuthDescription}}</p>
+                    <form id="authForm" novalidate>
+                        <input type="text" name="username" value="PCShutdown" autocomplete="username" readonly hidden>
+                        <label class="form-label" for="passwordInput">{{strings.EnterPassword}}</label>
+                        <div class="auth-field">
+                            <span class="auth-field-icon"><i class="bi bi-key-fill" aria-hidden="true"></i></span>
+                            <input type="password" class="form-control auth-input" id="passwordInput" name="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="passwordError">
+                            <button type="button" class="auth-eye" id="passwordToggle" aria-label="{{strings.ShowPassword}}" title="{{strings.ShowPassword}}">
+                                <i class="bi bi-eye" id="passwordToggleIcon" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="auth-error d-none" id="passwordError" role="alert">
+                            <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
+                            <span id="passwordErrorText">{{strings.WrongPassword}}</span>
+                        </div>
+                        <button type="submit" class="btn auth-submit w-100" id="authSubmit">
+                            <i class="bi bi-arrow-right auth-submit-icon" aria-hidden="true"></i>
+                            <span class="auth-submit-label">{{strings.SignIn}}</span>
+                            <span class="spinner-border spinner-border-sm auth-submit-spinner" aria-hidden="true"></span>
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>
     </div>
-    
-    <!-- Content overlay for blocking -->
-    <div id="contentOverlay" class="content-overlay d-none"></div>
-    
-    <div class="d-flex justify-content-center">
-        {{body}}
-    </div>
 
-        <script src='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js' crossorigin='anonymous'></script>
-    <script type='text/javascript'>
-    (function(){
-      var key = 'pcshutdown-theme';
-      var saved = localStorage.getItem(key);
-      if(saved){
-        document.documentElement.setAttribute('data-theme', saved);
-      } else {
-        // default to dark if nothing saved
-        document.documentElement.setAttribute('data-theme', 'dark');
-      }
-      var btn = document.getElementById('themeToggle');
-      if(btn){
-        btn.addEventListener('click', function(){
-          var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-          if(cur === 'light'){
-            document.documentElement.removeAttribute('data-theme');
-            localStorage.removeItem(key);
-          } else {
-            document.documentElement.setAttribute('data-theme', 'dark');
-            localStorage.setItem(key, 'dark');
-          }
-        });
-      }
-    })();
-    function shutdown_action(action, pass="", message="", time=0, value=-9999)
-    {
-    var pass_str = ""
-    if (pass!=""){pass_str="&password="+pass}
-    var value_str = ""
-    if (value != -9999) {value_str='&value='+value}
-
-    window.location.replace('/?action='+action+''+ pass_str+'&message='+message+'&time='+time+''+value_str)
-    }
-
-    function showToast(message, type){
-      if (typeof bootstrap === 'undefined' || !bootstrap.Toast){
-        try{ console.log('[toast]', type, message); }catch(e){}
-        return;
-      }
-      var area = document.getElementById('toastArea');
-      if(!area) return;
-      var color = (type==='success')? 'bg-success text-white' : (type==='error')? 'bg-danger text-white' : 'bg-secondary text-white';
-      var wrapper = document.createElement('div');
-      wrapper.innerHTML = '<div class="toast align-items-center '+color+'" role="alert" aria-live="assertive" aria-atomic="true">\
-        <div class="d-flex">\
-          <div class="toast-body">'+message+'</div>\
-          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>\
-        </div>\
-      </div>';
-      var toastEl = wrapper.firstElementChild;
-      area.appendChild(toastEl);
-      var toast = new bootstrap.Toast(toastEl, { delay: 2000 });
-      toast.show();
-      toastEl.addEventListener('hidden.bs.toast', function(){ toastEl.remove(); });
-    }
-    
-    // Authentication functions
-    var authModal = null;
-    var isAuthenticated = false;
-    var currentPassword = '';
-    
-    function initAuth() {
-      // Check if password is provided in URL
-      var urlParams = new URLSearchParams(window.location.search);
-      currentPassword = urlParams.get('password') || '';
-      
-      if (!currentPassword) {
-        showAuthModal();
-      } else {
-        // Verify the password with server (don't show modal for initial check)
-        authenticate(currentPassword, false);
-      }
-    }
-    
-    function showAuthModal() {
-      if (!authModal) {
-        authModal = new bootstrap.Modal(document.getElementById('authModal'));
-      }
-      
-      // Block all content
-      showContentOverlay();
-      
-      // Clear previous error state
-      var passwordInput = document.getElementById('passwordInput');
-      var passwordError = document.getElementById('passwordError');
-      passwordInput.classList.remove('is-invalid');
-      passwordError.classList.add('d-none');
-      passwordInput.value = '';
-      
-      authModal.show();
-      passwordInput.focus();
-    }
-    
-    function hideAuthModal() {
-      if (authModal) {
-        authModal.hide();
-      }
-    }
-    
-    function showContentOverlay() {
-      var overlay = document.getElementById('contentOverlay');
-      if (overlay) {
-        overlay.classList.remove('d-none');
-        overlay.classList.add('show');
-      }
-    }
-    
-    function hideContentOverlay() {
-      var overlay = document.getElementById('contentOverlay');
-      if (overlay) {
-        overlay.classList.add('d-none');
-        overlay.classList.remove('show');
-      }
-    }
-    
-    function authenticate(password, showModal = true) {
-      // Send password to server for verification
-      fetch('/?password=' + encodeURIComponent(password) + '&action=handshake')
-        .then(response => response.text())
-        .then(data => {
-          try {
-            var json = JSON.parse(data);
-            if (json.success === true) {
-              // Authentication successful
-              isAuthenticated = true;
-              currentPassword = password;
-              if (showModal) {
-                hideAuthModal();
-                showToast('{{strings.AuthenticationSuccessful}}', 'success');
-              }
-              hideContentOverlay();
-              
-              // Update URL with password
-              var url = new URL(window.location);
-              url.searchParams.set('password', password);
-              window.history.replaceState({}, '', url);
-              
-              // Make password globally available
-              window.currentPassword = password;
-            } else {
-              // Authentication failed
-              console.log('Authentication failed:', json);
-              if (showModal) {
-                showPasswordError();
-              } else {
-                // If password from URL is wrong, show modal
-                showAuthModal();
-              }
-            }
-          } catch (e) {
-            // If response is not JSON, it means we got HTML instead of JSON
-            console.log('Non-JSON response received:', data.substring(0, 200));
-            if (showModal) {
-              showPasswordError();
-            } else {
-              showAuthModal();
-            }
-          }
-        })
-        .catch(error => {
-          console.error('Authentication error:', error);
-          if (showModal) {
-            showPasswordError();
-          } else {
-            showAuthModal();
-          }
-        });
-    }
-    
-    function showPasswordError() {
-      var passwordInput = document.getElementById('passwordInput');
-      var passwordError = document.getElementById('passwordError');
-      passwordInput.classList.add('is-invalid');
-      passwordError.classList.remove('d-none');
-      passwordInput.value = '';
-      passwordInput.focus();
-    }
-    
-    // Event listeners
-    document.addEventListener('DOMContentLoaded', function() {
-      // Initialize authentication
-      initAuth();
-      
-      // Auth submit button
-      document.getElementById('authSubmit').addEventListener('click', function() {
-        var password = document.getElementById('passwordInput').value;
-        if (password.trim()) {
-          authenticate(password, true);
-        }
-      });
-      
-      // Enter key in password input
-      document.getElementById('passwordInput').addEventListener('keypress', function(e) {
-        if (e.key === 'Enter') {
-          var password = this.value;
-          if (password.trim()) {
-            authenticate(password, true);
-          }
-        }
-      });
-    });
+    <script src="/assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+    <script>
+      window.PCShutdownStrings = {
+        CommandSent: '{{strings.CommandSent}}',
+        ActionFailed: '{{strings.ActionFailed}}',
+        TasksCanceled: '{{strings.TasksCanceled}}',
+        ServerUnavailable: '{{strings.ServerUnavailable}}',
+        AuthenticationSuccessful: '{{strings.AuthenticationSuccessful}}',
+        WrongPassword: '{{strings.WrongPassword}}',
+        PleaseEnterPassword: '{{strings.PleaseEnterPassword}}',
+        Online: '{{strings.Online}}',
+        Connecting: '{{strings.Connecting}}',
+        Offline: '{{strings.Offline}}',
+        ConfirmAction: '{{strings.ConfirmAction}}',
+        ConfirmPowerMessage: '{{strings.ConfirmPowerMessage}}',
+        Confirm: '{{strings.Confirm}}',
+        Cancel: '{{strings.Cancel}}',
+        WillRunAt: '{{strings.WillRunAt}}',
+        RunNowHint: '{{strings.RunNowHint}}',
+        SetDifferentTime: '{{strings.SetDifferentTime}}',
+        Close: '{{strings.Close}}',
+        NotificationEmpty: '{{strings.NotificationEmpty}}',
+        ScreenshotFailed: '{{strings.ScreenshotFailed}}',
+        ToggleTheme: '{{strings.ToggleTheme}}',
+        ShowPassword: '{{strings.ShowPassword}}',
+        HidePassword: '{{strings.HidePassword}}',
+        SigningIn: '{{strings.SigningIn}}',
+        SignIn: '{{strings.SignIn}}',
+        Volume: '{{strings.Volume}}',
+        Muted: '{{strings.Muted}}',
+        Unmuted: '{{strings.Unmuted}}',
+        VolumeUp: '{{strings.VolumeUp}}',
+        VolumeDown: '{{strings.VolumeDown}}',
+        VolumeMute: '{{strings.VolumeMute}}',
+        ToastPlayPause: '{{strings.ToastPlayPause}}',
+        ToastNext: '{{strings.ToastNext}}',
+        ToastPrev: '{{strings.ToastPrev}}',
+        MediaPauseFailed: '{{strings.MediaPauseFailed}}',
+        MediaNextFailed: '{{strings.MediaNextFailed}}',
+        MediaPrevFailed: '{{strings.MediaPrevFailed}}',
+        MuteActionFailed: '{{strings.MuteActionFailed}}',
+        ChangeVolumeFailed: '{{strings.ChangeVolumeFailed}}',
+        PlayPause: '{{strings.PlayPause}}',
+        Previous: '{{strings.Previous}}',
+        Next: '{{strings.Next}}',
+        NothingPlaying: '{{strings.NothingPlaying}}',
+        Playing: '{{strings.Playing}}',
+        Paused: '{{strings.Paused}}',
+        Stopped: '{{strings.Stopped}}',
+        LockScreen: '{{strings.LockScreen}}',
+        UnlockScreen: '{{strings.UnlockScreen}}',
+        ScreenLocked: '{{strings.ScreenLocked}}',
+        ScreenUnlocked: '{{strings.ScreenUnlocked}}',
+        EnterPinLabel: '{{strings.EnterPinLabel}}',
+        ShowPin: '{{strings.ShowPin}}',
+        HidePin: '{{strings.HidePin}}',
+        InvalidPin: '{{strings.InvalidPin}}',
+        WrongPin: '{{strings.WrongPin}}'
+      };
     </script>
-      <!--  <script src="https://code.jquery.com/jquery-3.6.3.min.js" integrity="sha256-pvPw+upLPUjgMXY0G+8O0xUf+/Im1MZjXxxgOcBQBXU=" crossorigin="anonymous"></script> -->
-    </body>
-    </html> 
-                    
+    <script src="/assets/app.js"></script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace PCShutdown.Classes.MQTT
@@ -54,7 +56,8 @@ namespace PCShutdown.Classes.MQTT
             string machineName,
             string appBaseTopic,
             string version,
-            string language)
+            string language,
+            IEnumerable<AppLaunchConfig> applications = null)
         {
             bool russian = string.Equals(language, "ru", StringComparison.OrdinalIgnoreCase);
             string Localize(string english, string russianText) => russian ? russianText : english;
@@ -209,6 +212,24 @@ namespace PCShutdown.Classes.MQTT
                 ["control"] = true
             });
             AddBinding("sleep", null, null, actionTopic, "Sleep");
+
+            int applicationNumber = 1;
+            foreach (AppLaunchConfig application in (applications ?? Array.Empty<AppLaunchConfig>())
+                .Where(app => app != null &&
+                    !string.IsNullOrWhiteSpace(app.Id) &&
+                    !string.IsNullOrWhiteSpace(app.Name) &&
+                    !string.IsNullOrWhiteSpace(app.Path)))
+            {
+                string optionName = $"app{applicationNumber++}";
+                AddOption(optionName, new JObject
+                {
+                    ["type"] = "button",
+                    ["title"] = application.Name.Trim(),
+                    ["icon"] = "mdi:application",
+                    ["control"] = true
+                });
+                AddBinding(optionName, null, null, actionTopic, $"RunApp:{application.Id}");
+            }
 
             var payload = new JObject
             {

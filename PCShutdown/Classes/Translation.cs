@@ -17,6 +17,62 @@ namespace PCShutdown.Classes
     {
         // config form strings
         public string SaveButton { get; set; }
+        public string GeneralTab { get; set; }
+        public string SecurityTab { get; set; }
+        public string TelegramTab { get; set; }
+        public string MqttTab { get; set; }
+        public string Applications { get; set; }
+        public string ApplicationsDescription { get; set; }
+        public string ApplicationName { get; set; }
+        public string ApplicationPath { get; set; }
+        public string ApplicationArguments { get; set; }
+        public string ApplicationWorkingDirectory { get; set; }
+        public string ApplicationRunAsAdmin { get; set; }
+        public string AddApplication { get; set; }
+        public string RemoveApplication { get; set; }
+        public string TestApplication { get; set; }
+        public string TelegramMenuHint { get; set; }
+        public string AddMenuRow { get; set; }
+        public string RemoveMenuRow { get; set; }
+        public string MoveMenuRowUp { get; set; }
+        public string MoveMenuRowDown { get; set; }
+        public string ResetMenuDefault { get; set; }
+        public string TelegramMenuPreview { get; set; }
+        public string MenuColumn1 { get; set; }
+        public string MenuColumn2 { get; set; }
+        public string MenuColumn3 { get; set; }
+        public string EmptyMenuItem { get; set; }
+        public string AppMenuOption { get; set; }
+        public string UnavailableMenuItem { get; set; }
+        public string AddAppShortcut { get; set; }
+        public string TelegramMenuRowsLimit { get; set; }
+        public string SelectMenuItem { get; set; }
+        public string TelegramMenuEmpty { get; set; }
+        public string NoTelegramApplications { get; set; }
+        public string HOMEdPrefix { get; set; }
+        public string OpenFolder { get; set; }
+        public string ServerPortLabel { get; set; }
+        public string TelegramBotTokenLabel { get; set; }
+        public string TelegramAdminLabel { get; set; }
+        public string ApplicationNameRequired { get; set; }
+        public string ApplicationNameTooLong { get; set; }
+        public string ApplicationNameInvalid { get; set; }
+        public string ApplicationNameDuplicate { get; set; }
+        public string ApplicationNameReserved { get; set; }
+        public string ApplicationPathRequired { get; set; }
+        public string ApplicationPathInvalid { get; set; }
+        public string ApplicationPathNotFound { get; set; }
+        public string ApplicationWorkingDirectoryInvalid { get; set; }
+        public string ApplicationWorkingDirectoryNotFound { get; set; }
+        public string AppNotFound { get; set; }
+        public string AppLaunchFailed { get; set; }
+        public string AppLaunchCanceled { get; set; }
+        public string AppLaunched { get; set; }
+        public string NoApplications { get; set; }
+        public string InvalidTelegramAdmin { get; set; }
+        public string InvalidWorkPath { get; set; }
+        public string SelectApplication { get; set; }
+        public string ConfirmRemoveApplication { get; set; }
         public string DelayLabel { get; set; }
         public string PasswordLabel { get; set; }
         public string ShowPassword { get; set; }
@@ -123,11 +179,6 @@ namespace PCShutdown.Classes
         public string EnterLockPin { get; set; }
         public string EnterUnlockPin { get; set; }
         public string Delete {  get; set; }
-        public string YandexAlice { get; set; }
-        public string KuzyaSkillInfo { get; set; }
-        public string KuzyaInputs { get; set; }
-        public string KuzyaSettingsButton { get; set; }
-        public string KuzyaChannels { get; set; }
         public string Media { get; set; }
         public string Muted { get; set; }
         public string Unmuted { get; set; }
@@ -160,6 +211,63 @@ namespace PCShutdown.Classes
         public string MQTTUseTLS { get; set; }
         public string HOMEdDiscovery { get; set; }
         public string HOMEdInstance { get; set; }
+
+        // Web dashboard
+        public string LanguageCode { get; set; }
+        public string ControlCenterSubtitle { get; set; }
+        public string PowerManagement { get; set; }
+        public string PowerDescription { get; set; }
+        public string LockSection { get; set; }
+        public string LockDescription { get; set; }
+        public string LockPinLabel { get; set; }
+        public string LockPinPlaceholder { get; set; }
+        public string WebUnlockHint { get; set; }
+        public string InvalidPin { get; set; }
+        public string ScreenUnlocked { get; set; }
+        public string WrongPin { get; set; }
+        public string LockedTitle { get; set; }
+        public string LockedSubtitle { get; set; }
+        public string LockedWebHint { get; set; }
+        public string PinAttemptsLeft { get; set; }
+        public string PinLockedSeconds { get; set; }
+        public string PinLockedReady { get; set; }
+        public string DisplaySection { get; set; }
+        public string DisplayDescription { get; set; }
+        public string ScheduleTitle { get; set; }
+        public string ScheduleHint { get; set; }
+        public string RunNow { get; set; }
+        public string In15Minutes { get; set; }
+        public string In30Minutes { get; set; }
+        public string In1Hour { get; set; }
+        public string CustomTime { get; set; }
+        public string RunNowHint { get; set; }
+        public string WillRunAt { get; set; }
+        public string ScheduleNote { get; set; }
+        public string NotificationPlaceholder { get; set; }
+        public string SendNotification { get; set; }
+        public string NotificationEmpty { get; set; }
+        public string ScreenshotLoading { get; set; }
+        public string ScreenshotFailed { get; set; }
+        public string Download { get; set; }
+        public string Close { get; set; }
+        public string Online { get; set; }
+        public string Connecting { get; set; }
+        public string Offline { get; set; }
+        public string ActionFailed { get; set; }
+        public string ServerUnavailable { get; set; }
+        public string ConfirmAction { get; set; }
+        public string ConfirmPowerMessage { get; set; }
+        public string Confirm { get; set; }
+        public string ToggleTheme { get; set; }
+        public string AuthWelcome { get; set; }
+        public string AuthDescription { get; set; }
+        public string SignIn { get; set; }
+        public string SigningIn { get; set; }
+        public string HidePassword { get; set; }
+        public string HidePin { get; set; }
+        public string Playing { get; set; }
+        public string Paused { get; set; }
+        public string Stopped { get; set; }
         
     }
     class Lang
